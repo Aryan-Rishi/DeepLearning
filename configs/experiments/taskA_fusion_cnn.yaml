@@ -1,0 +1,11 @@
+defaults: [../tasks/taskA.yaml]
+
+experiment:
+  name: fusion_cnn
+  kind: neural              # majority | neural
+  text_encoder: cnn      # cnn | bilstm | null
+  use_image: true
+  note: "Late fusion: TextCNN + ResNet18 features, MLP head"
+
+loss:
+  type: ce

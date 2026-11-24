@@ -1,0 +1,11 @@
+defaults: [../tasks/taskB.yaml]
+
+experiment:
+  name: text_cnn
+  kind: neural              # majority | neural
+  text_encoder: cnn      # cnn | bilstm | null
+  use_image: false
+  note: "Text-only TextCNN"
+
+loss:
+  type: ce

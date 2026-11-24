@@ -1,0 +1,11 @@
+defaults: [../tasks/taskA.yaml]
+
+experiment:
+  name: image_mlp
+  kind: neural              # majority | neural
+  text_encoder: null      # cnn | bilstm | null
+  use_image: true
+  note: "Image-only MLP on cached frozen ResNet18 features"
+
+loss:
+  type: ce

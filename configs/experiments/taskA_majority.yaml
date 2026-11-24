@@ -1,0 +1,11 @@
+defaults: [../tasks/taskA.yaml]
+
+experiment:
+  name: majority
+  kind: majority              # majority | neural
+  text_encoder: null      # cnn | bilstm | null
+  use_image: false
+  note: "Majority-class baseline fitted on train labels"
+
+loss:
+  type: none

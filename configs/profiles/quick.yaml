@@ -1,0 +1,8 @@
+# Quick CPU sanity run on the REAL data: one seed, few epochs, separate output folders.
+# Usage: python run_all.py --profile configs/profiles/quick.yaml
+seeds: [0]
+training:
+  max_epochs: 3
+paths:
+  outputs_dir: outputs_quick
+  results_dir: results_quick

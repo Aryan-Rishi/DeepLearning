@@ -1,0 +1,28 @@
+# Ofli, Alam & Imran (2020), ISCRAM. Reported TEST accuracy (%), agreed-label splits.
+# Literature values are kept separate from our runs and compared on accuracy only.
+source: "Ofli, F., Alam, F., & Imran, M. (2020). Analysis of Social Media Data using Multimodal Deep Learning for Disaster Response. ISCRAM 2020."
+rows:
+  - modality: text
+    published_model: "Text CNN"
+    our_model: text_cnn
+    accuracy: {taskA: 80.8, taskB: 70.4}
+    differences: >-
+      Published: CNN over pretrained word vectors. Ours: TextCNN (kernels 2-5 x 64 filters) over
+      randomly initialised 128-d embeddings, train-only vocabulary (min_freq 2), our tokenizer
+      (URL/@user/number placeholders, hashtag marker + word), max 64 tokens, no pretraining.
+  - modality: image
+    published_model: "VGG16"
+    our_model: image_mlp
+    accuracy: {taskA: 83.3, taskB: 76.8}
+    differences: >-
+      Published: ImageNet-pretrained VGG16 image classifier. Ours: frozen ImageNet ResNet18
+      (IMAGENET1K_V1, eval mode, no fine-tuning), cached 512-d pooled features with train-fit
+      standardisation and a 2-layer MLP; preprocessing = weights.transforms() (resize 256, crop 224).
+  - modality: text+image
+    published_model: "Text and image fusion"
+    our_model: fusion_cnn
+    accuracy: {taskA: 84.4, taskB: 78.4}
+    differences: >-
+      Published: fusion of their text CNN and VGG16 representations. Ours: concatenation of the
+      256-d TextCNN feature (random-init embeddings) and the 512-d frozen ResNet18 feature, then a
+      one-hidden-layer MLP; encoders not fine-tuned end to end.

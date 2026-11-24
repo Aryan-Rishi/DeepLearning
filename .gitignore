@@ -1,0 +1,18 @@
+# Raw data and images are never committed
+data/
+*.jpg
+*.jpeg
+*.JPG
+*.JPEG
+
+# Feature caches and per-run artefacts (large / regenerable)
+features/
+outputs/
+outputs_quick/
+results_quick/
+smoke_tmp*/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/

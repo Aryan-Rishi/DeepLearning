@@ -1,0 +1,11 @@
+defaults: [../tasks/taskA.yaml]
+
+experiment:
+  name: fusion_bilstm
+  kind: neural              # majority | neural
+  text_encoder: bilstm      # cnn | bilstm | null
+  use_image: true
+  note: "Same as fusion_cnn but BiLSTM text encoder (image branch + head identical)"
+
+loss:
+  type: ce

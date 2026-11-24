@@ -1,0 +1,18 @@
+defaults: [../base.yaml]
+
+task:
+  name: taskA
+  description: "Informativeness (binary)"
+  stem: informative
+  classes: [informative, not_informative]
+  positive_class: informative
+  expected_counts: {train: 9601, dev: 1573, test: 1534}
+  experiments: [majority, text_cnn, text_bilstm, image_mlp, fusion_cnn, fusion_bilstm]
+
+report:
+  focus_class: null                     # rare class reported as k/n correct
+  imbalance_pair: null                  # [plain-CE model, intervention model]
+  error_analysis:
+    fusion: [fusion_cnn, fusion_bilstm] # first = primary
+    text: text_cnn
+    image: image_mlp

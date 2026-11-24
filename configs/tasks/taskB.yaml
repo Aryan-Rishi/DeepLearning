@@ -1,0 +1,23 @@
+defaults: [../base.yaml]
+
+task:
+  name: taskB
+  description: "Humanitarian categories (five-class)"
+  stem: humanitarian
+  classes:
+    - affected_individuals
+    - infrastructure_and_utility_damage
+    - rescue_volunteering_or_donation_effort
+    - other_relevant_information
+    - not_humanitarian
+  positive_class: null
+  expected_counts: {train: 6126, dev: 998, test: 955}
+  experiments: [majority, text_cnn, image_mlp, fusion_cnn, fusion_cnn_wce]
+
+report:
+  focus_class: affected_individuals     # only 9 test examples: report k/9 next to F1
+  imbalance_pair: [fusion_cnn, fusion_cnn_wce]
+  error_analysis:
+    fusion: [fusion_cnn, fusion_cnn_wce]
+    text: text_cnn
+    image: image_mlp

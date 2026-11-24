@@ -1,0 +1,11 @@
+defaults: [../tasks/taskB.yaml]
+
+experiment:
+  name: fusion_cnn_wce
+  kind: neural              # majority | neural
+  text_encoder: cnn      # cnn | bilstm | null
+  use_image: true
+  note: "Fusion, class-weighted CE (w_c = N/(C*n_c)); everything else identical to fusion_cnn"
+
+loss:
+  type: weighted_ce

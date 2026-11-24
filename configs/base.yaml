@@ -1,0 +1,86 @@
+# Shared defaults for every experiment. Task files and experiment files override these.
+# Every number used by the pipeline lives in a YAML file. None are hard-coded in Python.
+
+seeds: [0, 1, 2]
+device: auto            # auto | cpu | cuda
+num_threads: null       # torch.set_num_threads; null = torch default
+deterministic: true
+
+paths:
+  data_root: data/CrisisMMD_v2.0
+  splits_dir: "{data_root}/crisismmd_datasplit_agreed_label"
+  image_root: "{data_root}"           # the TSV `image` column is relative to this
+  processed_dir: data/processed
+  feature_cache: features/resnet18_imagenet1k_v1.npz
+  exclusion_file: null                 # teaching-team list of image_ids/paths to exclude
+  outputs_dir: outputs                 # per-run artefacts (checkpoints, run.json)
+  results_dir: results                 # deliverables (csv/json/png/md)
+
+data:
+  tsv_template: "task_{stem}_text_img_agreed_lab_{split}.tsv"
+  splits: [train, dev, test]
+  quoting: none                        # none | minimal  (csv.QUOTE_NONE / QUOTE_MINIMAL)
+  check_images: decode                 # none | exists | decode
+  exclude_missing_features: true       # exclude rows whose image_id is absent from an existing cache
+
+tokenizer:
+  lowercase: true
+  strip_rt: true
+  url_token: "<url>"
+  user_token: "<user>"
+  number_token: "<num>"
+  hashtag_token: "<hashtag>"
+  keep_punct: "!?"
+
+vocab:
+  min_freq: 2
+  max_size: null
+  max_len: 64
+
+text:
+  embed_dim: 128
+  embed_dropout: 0.2
+  out_dim: 256                          # both encoders must produce exactly this
+  cnn:
+    kernel_sizes: [2, 3, 4, 5]
+    num_filters: 64                     # 4 * 64 = 256
+  bilstm:
+    hidden_size: 128                    # 2 directions * 128 = 256
+    num_layers: 1
+
+image:
+  feature_dim: 512
+  pretrained: true                      # ResNet18_Weights.IMAGENET1K_V1 (false only for smoke tests)
+  standardize: true                     # per-dim mean/std fitted on the task's TRAIN rows
+  extract_batch_size: 32
+  extract_num_workers: 0
+
+features:
+  keying: image_id                      # image_id | row
+  id_key: image_ids
+  feat_key: features
+
+head:
+  hidden_dim: 256
+  dropout: 0.5
+
+training:
+  optimizer: adam
+  lr: 0.001
+  weight_decay: 0.0
+  batch_size: 64
+  eval_batch_size: 256
+  max_epochs: 20
+  patience: 3
+  min_delta: 0.0
+  grad_clip: 5.0
+  min_batch_len: 5                      # pad batches to >= largest CNN kernel
+
+loss:
+  type: ce                              # ce | weighted_ce   (w_c = N / (C * n_c))
+
+analysis:
+  split: test
+  n_per_category_A: 6
+  n_examples_B: 8
+  top_confusions: 10

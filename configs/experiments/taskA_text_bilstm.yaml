@@ -1,0 +1,11 @@
+defaults: [../tasks/taskA.yaml]
+
+experiment:
+  name: text_bilstm
+  kind: neural              # majority | neural
+  text_encoder: bilstm      # cnn | bilstm | null
+  use_image: false
+  note: "Supplementary text-only BiLSTM"
+
+loss:
+  type: ce

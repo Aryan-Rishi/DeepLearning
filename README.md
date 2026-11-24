@@ -1,0 +1,310 @@
+# CrisisMMD multimodal classification: Parts A and B
+
+This is a reproducible PyTorch pipeline for the CrisisMMD v2.0 coursework.
+
+- **Part A**: informative vs not_informative.
+- **Part B**: five humanitarian classes.
+
+The models are text-only (TextCNN / BiLSTM), image-only (an MLP on cached features from a frozen ImageNet ResNet18) and late fusion of both. Each task is trained from scratch with seeds 0, 1 and 2. Selection uses validation macro-F1 only, and the test split is used once, for final evaluation.
+
+Part C is not implemented, but the design leaves room for it. The text and image branches are separate modules joined in `MultimodalClassifier.fuse()`, and the manifests keep `event_name`.
+
+---
+
+## 1. Environment
+
+The pipeline was tested with **Python 3.11.14** on Windows 11 (CPU). Versions are pinned in `requirements.txt`.
+
+```bash
+conda create -n crisismmd python=3.11 -y
+conda activate crisismmd
+pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu   # CPU wheels
+pip install -r requirements.txt
+```
+
+A CUDA build of the same torch version also works. The GPU is auto-detected (`device: auto`); add `--set device=cpu` to force the CPU.
+
+## 2. Data preparation
+
+1. Download CrisisMMD **v2.0** (images + annotations) and the **agreed-label** data splits from the official page (see `CITATIONS_AND_LICENSES.md`).
+2. Arrange them like this (you can move the root with `--set paths.data_root=...`):
+
+```
+data/CrisisMMD_v2.0/
+├── crisismmd_datasplit_agreed_label/
+│   ├── task_informative_text_img_agreed_lab_{train,dev,test}.tsv
+│   └── task_humanitarian_text_img_agreed_lab_{train,dev,test}.tsv
+└── data_image/<event>/<date>/<image_id>.jpg
+```
+
+- **TSV reading:** every column is read with `dtype=str`, so `tweet_id` and `image_id` are never cast to numbers. Quoting is `csv.QUOTE_NONE` (configurable). The target is the `label` column, and the split names `train/dev/test` follow the official files (`dev` = validation).
+- **Image path rule:** `paths.image_root / <TSV "image" column>`. For example, `data_image/hurricane_harvey/10_10_2017/<image_id>.jpg`.
+- **Exclusions:** a single set is applied to **every model and both tasks**. The first matching reason is recorded for each row:
+  - `exclusion_file`: the `image_id` or image path is listed in `paths.exclusion_file`. Point this at the teaching team's list, either a `.txt` with one entry per line (`#` comments allowed) or a `.csv` with an `image_id` or `image` column.
+  - `missing_image` / `invalid_image`: the file is missing, or PIL cannot decode it as RGB (`data.check_images: decode`; the other options are `exists` and `none`).
+  - `missing_feature`: a feature cache exists but has no entry for this `image_id`. This applies when you only have a provided cache.
+- **`prepare` outputs:**
+  - `data/processed/{task}_manifest.csv`: every row, with `excluded` and `exclude_reason`.
+  - `data/processed/exclusions_applied.txt`
+  - `data/processed/data_report.json`: expected / loaded / excluded / final counts per split.
+
+  The same table is logged, and any deviation from the brief's sizes (A: 9,601/1,573/1,534, B: 6,126/998/955) triggers a loud warning.
+- **Identical examples:** every run stores a `data_hash` of the rows it saw (split, row_idx, tweet_id, image_id). Aggregation fails if runs of the same task disagree.
+
+### Tokenizer (`crisismmd/data/tokenizer.py`)
+
+The steps run in this order:
+1. `html.unescape`
+2. lowercase
+3. strip a leading `rt` marker
+4. URLs → `<url>`
+5. `@mentions` → `<user>`
+6. `#tag` → `<hashtag> tag` (keeps the word)
+7. numbers (`3`, `3,000`, `7.5`) → `<num>`
+8. tokens are placeholders, words (`\w+`, plus an optional apostrophe part) and `!` / `?`. Other punctuation and emoji are dropped.
+
+The vocabulary is built from **the training split of the task only**, ordered by (−frequency, token), with `min_freq=2`. `<pad>` is 0 and `<unk>` is 1. Sequences are truncated to the first **64** tokens.
+
+## 3. Image features (frozen ResNet18)
+
+```bash
+python -m crisismmd extract-features          # writes features/resnet18_imagenet1k_v1.npz (+ .meta.json)
+```
+
+- **Model:** `resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)` with `fc = Identity`, `requires_grad_(False)`, `eval()` and `torch.no_grad()`.
+- **Preprocessing:** `weights.transforms()` (resize 256 → centre-crop 224 → ImageNet normalisation).
+- **Cache:** 512-d float32 features keyed by `image_id` (string). Each unique image is extracted once for both tasks. Training reads **only** this cache, never the images.
+- **Standardisation:** features are standardised per dimension with mean and std fitted on the task's training rows.
+- **Weights download:** the ImageNet weights download once into the torch hub cache.
+
+### Using a provided feature cache
+
+```bash
+python run_all.py --feature-cache path/to/provided_cache.npz
+# or for any stage:  --set paths.feature_cache=path/to/cache
+```
+
+Accepted formats:
+
+| Format | Content | Config |
+|---|---|---|
+| `.npz` / `.pt` keyed by id | arrays `image_ids` + `features` (N×512). Rename the keys with `--set features.id_key=... --set features.feat_key=...` | default |
+| `.pt` dict | `{image_id: tensor(512)}` | default |
+| row-keyed `.npz` / `.pt` | one array per split named `{stem}_{split}` (e.g. `informative_train`), rows in official TSV order | `--set features.keying=row` |
+
+If the cache already exists, extraction is skipped (`--force` rebuilds it). Run `prepare` *with the cache in place*: any rows whose `image_id` is missing from the cache are then excluded consistently for all models.
+
+## 4. Running
+
+### Everything, in one command
+
+```bash
+# Full run: seeds 0,1,2, up to 20 epochs, both tasks (~1–1.5 h on a laptop CPU, see the table below)
+python run_all.py
+
+# Quick CPU sanity run: seed 0 only, 3 epochs, writes to outputs_quick/ and results_quick/
+python run_all.py --profile configs/profiles/quick.yaml
+
+# Resume after an interruption (reuses finished runs whose data_hash matches)
+python run_all.py --skip-existing
+```
+
+`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → aggregate + tables → figures → export-errors → check-outputs. It exits non-zero if a required output is missing.
+
+### Stage by stage
+
+```bash
+python -m crisismmd prepare                       # manifests + data_report.json
+python -m crisismmd extract-features              # feature cache
+python -m crisismmd run-matrix --task taskA       # 1 majority + 5 models x 3 seeds
+python -m crisismmd run-matrix --task taskB       # 1 majority + 4 models x 3 seeds
+python -m crisismmd train --task taskA --model fusion_cnn --seed 0     # a single run
+python -m crisismmd aggregate                     # runs.csv, selection.json, summary, tables, checkpoints
+python -m crisismmd figures                       # confusion matrices, learning curves, bar charts
+python -m crisismmd export-errors                 # error-analysis md/html/csv
+python -m crisismmd check-outputs                 # verifies every required file exists
+```
+
+Every command accepts `--profile <yaml>`, `--set key.sub=value` (repeatable) and `--tasks taskA taskB`. On Windows PowerShell, use the same commands with `python`.
+
+## 5. Configuration
+
+All hyperparameters live in YAML files; none are hard-coded in Python. A file inherits from its parents through `defaults:`.
+
+| File | Purpose |
+|---|---|
+| `configs/base.yaml` | paths, tokenizer, vocab, model sizes, optimiser, early stopping, analysis sizes |
+| `configs/tasks/task{A,B}.yaml` | TSV stem, class order, positive class, expected counts, experiment list, report settings |
+| `configs/experiments/{task}_{model}.yaml` | one file per experiment: text encoder, image on/off, loss |
+| `configs/profiles/quick.yaml`, `smoke.yaml` | overlays for the quick run and the synthetic smoke test |
+| `configs/published_baselines.yaml` | Ofli et al. (2020) accuracies and the differences text |
+
+The resolved config of every run is saved next to its checkpoint (`outputs/runs/<task>/<model>/seed<n>/config.yaml`).
+
+### Fixed hyperparameters (identical for all learned models)
+
+| Setting | Value |
+|---|---|
+| Embedding | 128-d, random init, `padding_idx=0`, dropout 0.2 |
+| TextCNN | Conv1d kernels {2,3,4,5} × 64 filters, ReLU, masked max-over-time → **256** |
+| BiLSTM | 1 layer, 128 units per direction, packed sequences, concat of final fwd/bwd states → **256** |
+| Image branch | cached 512-d frozen-ResNet18 features (train-fit standardisation), no trainable params |
+| Head (all models) | Dropout 0.5 → Linear(in→256) → ReLU → Dropout 0.5 → Linear(256→C); in = 256 (text), 512 (image), 768 (fusion) |
+| Optimiser | Adam, lr 1e-3, weight decay 0, grad-norm clip 5.0 |
+| Batching | batch 64, ≤ 20 epochs, early stopping on **val macro-F1**, patience 3 (strict improvement; ties keep the earlier epoch) |
+| Loss | CE; Part B intervention = class-weighted CE with **w_c = N_train / (C · n_c)** |
+| Seeds | 0, 1, 2 |
+
+Both text encoders output 256-d, so `fusion_cnn` and `fusion_bilstm` share a byte-identical image branch and head. Each component is initialised from its own seeded RNG stream, so for a given seed the head and embedding even **start from the same weights**. The smoke test asserts this.
+
+Approximate trainable parameters, where V is the vocab size (see `vocab_size` and `trainable_params` in `results/runs.csv` for exact counts):
+
+| Model | Trainable params |
+|---|---|
+| text_cnn | 128V + 114,944 + 66,306 |
+| text_bilstm | 128V + 264,192 + 66,306 |
+| image_mlp | 131,842 (A) / 132,613 (B) |
+| fusion_cnn | 128V + 114,944 + 197,378 |
+| fusion_bilstm | 128V + 264,192 + 197,378 |
+
+These figures are for C=2; for C=5, add 771 to the head. The frozen ResNet18 (11,176,512 params) is reported separately as `frozen_params`.
+
+## 6. Experiment matrix
+
+| Task | Model | Text | Image | Loss | Runs |
+|---|---|---|---|---|---|
+| A | majority (train labels) | – | – | – | 1 |
+| A | text_cnn (primary text model) | TextCNN | – | CE | 3 |
+| A | text_bilstm (supplementary) | BiLSTM | – | CE | 3 |
+| A | image_mlp | – | ✓ | CE | 3 |
+| A | fusion_cnn | TextCNN | ✓ | CE | 3 |
+| A | fusion_bilstm (same image branch, head and budget) | BiLSTM | ✓ | CE | 3 |
+| B | majority (reference) | – | – | – | 1 |
+| B | text_cnn | TextCNN | – | CE | 3 |
+| B | image_mlp | – | ✓ | CE | 3 |
+| B | fusion_cnn | TextCNN | ✓ | CE | 3 |
+| B | fusion_cnn_wce (imbalance intervention) | TextCNN | ✓ | weighted CE | 3 |
+
+That is **27 learned runs + 2 majority baselines**. `fusion_cnn_wce` differs from `fusion_cnn` only in `loss.type`. The majority baseline is deterministic, so it gets one row with an empty seed.
+
+## 7. Evaluation rules as implemented
+
+- **Training-only fitting:** the vocabulary, feature standardiser and class weights are fitted on **train** only.
+- **Checkpoint selection:** after each epoch the model is evaluated on **dev** only. The best-dev-macro-F1 state is restored before **test is predicted exactly once**. `run.json` keeps an `eval_log` that proves this.
+- **Macro-F1:** computed over **all** classes with explicit `labels=` and `zero_division=0`, so a class that is never predicted counts as F1 = 0.
+- **Median seed:** for every (task, model), seeds are sorted by (val macro-F1, seed) and element `(n−1)//2` is taken. `select_median_seeds` receives only validation columns and raises an error if any `test_*` column is present. It writes `results/selection.json` *before* test metrics are loaded. Confusion matrices and error analyses use these seeds.
+- **Selected checkpoint per task:** the learned model with the highest mean val macro-F1, at its median seed. It is copied to `results/checkpoints/<task>/`.
+- **Reporting:** all comparisons are mean ± sample std over the three seeds.
+- **Timing:** `train_time_s` is wall-clock time from the start of epoch 1 to the end of the last epoch, including per-epoch dev evaluation. It excludes data loading, vocab building and final test inference.
+
+## 8. Outputs
+
+| Path | Content |
+|---|---|
+| `results/runs.csv` | one row per (task, model, seed): val macro-F1, selected epoch, all test metrics (incl. per-class P/R/F1/support/correct), trainable/frozen params, train time, device and hardware, data hash |
+| `results/summary.csv`, `summary.json` | mean, std and "m ± s" per (task, model) |
+| `results/selection.json` | median-validation seeds and the selected model per task (validation only) |
+| `results/predictions/{task}_{model}_seed{n}.csv` | dev and test rows: `tweet_id`, `image_id` (strings), gold, prediction, class probabilities |
+| `results/curves/{task}_{model}_seed{n}.{csv,png}` | train loss, val loss (criterion and unweighted CE) and val macro-F1 per epoch |
+| `results/confusion/{task}_{model}_seed{n}.{csv,png}` | test confusion matrix (raw counts, gold × predicted, class order) for the median-val seed |
+| `results/tables/taskA_main.*`, `taskB_main.*`, `*_per_class.*` | report tables (mean ± std) |
+| `results/tables/taskB_affected_individuals.*` | k/9 correct next to F1, per seed and as a mean |
+| `results/tables/taskB_tradeoff.*` | common vs rare classes: per-class F1 for CE vs weighted CE, Δ of means and seed-paired Δ |
+| `results/tables/published_comparison.*` | Ofli et al. accuracy vs ours (accuracy only, with a differences column); our macro-F1 in a separate table |
+| `results/figures/*.png` | macro-F1 and accuracy bars per task; per-class F1, CE vs weighted CE |
+| `results/error_analysis/task{A,B}_errors.{md,html,csv}` | **A:** cases where fusion helps (fusion right, both unimodal wrong) and fails (fusion wrong, a unimodal model right). **B:** stratified misclassifications, cases fixed or broken by weighting, top confusions |
+| `results/checkpoints/{task}/` | selected `model_best.pt` (self-contained: state_dict, vocab, classes, standardiser, config), `vocab.json`, `config.yaml`, `selection.json` |
+
+`outputs/runs/...` holds every run's checkpoint and `run.json` (git-ignored). Raw images are never copied: the HTML error pages link to your local image files by path.
+
+> **Reading prediction CSVs yourself:** always pass `dtype=str` (or use `crisismmd.io_utils.read_predictions`). Otherwise pandas turns 18–19-digit IDs into floats.
+
+Reload a selected model:
+
+```python
+from crisismmd.models.classifier import load_checkpoint
+model, ckpt = load_checkpoint("results/checkpoints/taskA/model_best.pt")   # ckpt["vocab"], ckpt["classes"], ckpt["standardizer"]
+```
+
+## 9. Reproducibility
+
+- **Seeding:** Python, NumPy and torch (CPU and CUDA) are seeded. The settings are `torch.use_deterministic_algorithms(True, warn_only=True)`, `cudnn.deterministic=True`, `cudnn.benchmark=False` and `CUBLAS_WORKSPACE_CONFIG=:4096:8`. Shuffling uses a seeded generator, and there are no DataLoader workers.
+- **CPU:** results are bit-identical on the same machine and thread count. The smoke test checks this.
+- **GPU:** a few CUDA kernels (e.g. the embedding backward pass) have no deterministic variant, so results may differ in the last digits.
+- **Memory:** the pipeline fits in 8 GB of RAM. The feature cache is about 26 MB, and extraction streams batches of 32 under `no_grad`.
+
+### Hardware and runtime (please fill in)
+
+| Item | Value |
+|---|---|
+| CPU model / cores / threads | |
+| RAM | |
+| GPU (if used) | |
+| OS / Python / torch | |
+| Image check (`prepare`, decode) | |
+| Feature extraction (~13k images) | |
+| Task A: text_cnn / text_bilstm / image_mlp / fusion_cnn / fusion_bilstm (s per run, mean) | |
+| Task B: text_cnn / image_mlp / fusion_cnn / fusion_cnn_wce (s per run, mean) | |
+| Full `run_all.py` wall-clock | |
+
+Rough expectations on a laptop CPU with cached features:
+
+| Item | Estimate |
+|---|---|
+| TextCNN-based runs | ≈1–2 min each |
+| BiLSTM-based runs | ≈3–6 min each |
+| image_mlp | < 20 s |
+| Feature extraction | ≈6–15 min |
+| Full pipeline | ≈1–1.5 h |
+
+`train_time_s` for each run is recorded in `runs.csv`, and the extraction time is in `features/*.meta.json`.
+
+## 10. Smoke test (synthetic data only)
+
+```bash
+python tests/test_smoke.py            # add --keep to inspect the generated artefacts
+```
+
+The test generates a tiny CrisisMMD-shaped dataset with:
+- 18/19-digit IDs and leading zeros
+- a tweet with two images
+- corrupt, missing and excluded images
+- cross-modal label noise
+
+It then runs every stage for both tasks with seeds 0–2. It uses a randomly initialised ResNet18, so no weights are downloaded. The assertions cover:
+- exclusions and their reasons
+- string IDs throughout
+- cache adapters
+- tokenizer and vocab
+- encoder dimensions and padding invariance
+- identical heads across encoders
+- macro-F1 with an unpredicted class
+- weighted-CE weights
+- selected epoch = first argmax
+- test evaluated once
+- CPU determinism
+- a **no-leakage check**: permuting the test labels changes nothing in training or selection
+- median-seed selection
+- presence of all required outputs
+- checkpoint reload
+
+The test finishes in about 30 s on a CPU.
+
+## 11. Repository layout
+
+```
+run_all.py                  top-level pipeline
+crisismmd/cli.py            stage CLI (python -m crisismmd ...)
+crisismmd/config.py         YAML inheritance, overrides, path resolution
+crisismmd/io_utils.py       string-safe CSV/JSON I/O, data hash, required-output list
+crisismmd/repro.py          seeding, determinism, device, hardware info
+crisismmd/data/             prepare (TSVs, exclusions), tokenizer, vocab, in-memory datasets
+crisismmd/features/         frozen-ResNet18 extraction, cache formats, train-only standardiser
+crisismmd/models/           TextCNN, BiLSTM, image branch, MLP head, MultimodalClassifier
+crisismmd/training/         trainer (early stopping), losses, majority baseline, matrix runner
+crisismmd/eval/             metrics, aggregation/selection, tables, figures, error analysis
+configs/                    all YAML configs
+tests/                      synthetic data generator + smoke test
+```
+
+Citations and licences are in `CITATIONS_AND_LICENSES.md`.

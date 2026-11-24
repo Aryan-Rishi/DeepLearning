@@ -1,0 +1,13 @@
+# Python 3.11.14 (tested). Install the CPU-only torch wheels with:
+#   pip install torch==2.10.0 torchvision==0.25.0 --index-url https://download.pytorch.org/whl/cpu
+# then: pip install -r requirements.txt
+# (A CUDA build of the same torch/torchvision versions also works; the GPU is auto-detected.)
+torch==2.10.0
+torchvision==0.25.0
+numpy==2.4.2
+pandas==3.0.2
+scikit-learn==1.7.1
+matplotlib==3.10.8
+PyYAML==6.0.3
+pillow==11.1.0
+tqdm==4.67.3

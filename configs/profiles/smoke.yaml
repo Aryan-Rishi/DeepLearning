@@ -1,0 +1,14 @@
+# Smoke-test overlay (synthetic data only). The test sets paths.* to a temp dir via --set.
+seeds: [0, 1, 2]
+device: cpu
+data:
+  check_images: decode
+image:
+  pretrained: false        # random-init ResNet18: no weight download, same architecture/transforms
+  extract_batch_size: 16
+training:
+  max_epochs: 3
+  patience: 1
+analysis:
+  n_per_category_A: 6
+  n_examples_B: 8

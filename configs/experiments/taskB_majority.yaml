@@ -1,0 +1,11 @@
+defaults: [../tasks/taskB.yaml]
+
+experiment:
+  name: majority
+  kind: majority              # majority | neural
+  text_encoder: null      # cnn | bilstm | null
+  use_image: false
+  note: "Majority-class reference baseline"
+
+loss:
+  type: none
