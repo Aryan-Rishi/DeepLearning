@@ -1,0 +1,31 @@
+# Part C, option C1: missing modalities on Part A's official informativeness splits.
+# Same manifest, exclusions, vocabulary rule, feature cache, optimiser and budget as Part A.
+defaults: [taskA.yaml]
+
+task:
+  name: taskC
+  data_task: taskA                      # reuse taskA_manifest.csv (identical examples to Part A)
+  description: "C1 missing modalities (Part A informativeness splits)"
+  experiments: [c1_concat, c1_concat_md, c1_gated, c1_gated_md]
+
+partc:
+  option: C1
+  hypothesis: >-
+    Simple fusion trained only on complete pairs degrades sharply when a modality is missing at test
+    time. Training with modality dropout (randomly zeroing one modality and clearing its availability
+    indicator) makes fusion robust to 25%/50% missing images or text at little cost on complete inputs,
+    and a gated fusion unit that sees the indicators adds further robustness.
+  baseline: c1_concat                   # simple concat fusion, trained on complete pairs
+  proposed: c1_gated_md                 # gated fusion + modality dropout
+  # Evaluation conditions (identical fixed masks for every model; masks nest: 25% subset of 50%).
+  conditions:
+    - {name: complete, drop: null, rate: 0.0}
+    - {name: image_missing_25, drop: image, rate: 0.25}
+    - {name: image_missing_50, drop: image, rate: 0.50}
+    - {name: text_missing_25, drop: text, rate: 0.25}
+    - {name: text_missing_50, drop: text, rate: 0.50}
+  mask_seed: 20261201                   # fixed; independent of the model seeds
+  # Modality-dropout rate p = share of training examples that lose ONE modality (text or image, 50/50).
+  # Tuned on validation conditions only: mean over seeds of the mean dev macro-F1 over all conditions.
+  modality_dropout_grid: [0.25, 0.5, 0.75]
+  gate_dim: 256                         # GMU hidden size (= text feature size)

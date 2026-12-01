@@ -5,7 +5,8 @@
   python run_all.py --feature-cache path/to/provided.npz   # use a teaching-team feature cache
 
 Stages: prepare -> extract-features (skipped if the cache exists) -> run-matrix taskA -> run-matrix taskB
-        -> aggregate (+tables) -> figures -> export-errors -> check-outputs
+        -> Part C (C1) runs -> aggregate (+tables) -> figures -> export-errors -> check-outputs -> Part C report
+        (--skip-partc leaves Part C out)
 """
 from __future__ import annotations
 
@@ -28,35 +29,45 @@ def main(argv=None) -> int:
     p.add_argument("--feature-cache", default=None, help="path to an existing/provided feature cache")
     p.add_argument("--skip-existing", action="store_true", help="reuse finished runs with the same data_hash")
     p.add_argument("--tasks", nargs="+", default=ALL_TASKS)
+    p.add_argument("--skip-partc", action="store_true", help="run Parts A and B only")
     a = p.parse_args(argv)
     setup_logging()
     overrides = list(a.set) + ([f"paths.feature_cache={a.feature_cache}"] if a.feature_cache else [])
 
+    from crisismmd.cli import report_partc
     from crisismmd.data.prepare import run_prepare
     from crisismmd.eval.aggregate import aggregate
     from crisismmd.eval.errors import export_errors
     from crisismmd.eval.figures import make_figures
     from crisismmd.eval.tables import make_tables
     from crisismmd.features.extract import extract_features
+    from crisismmd.partc.train import run_partc
     from crisismmd.training.matrix import run_matrix
 
     t0 = time.perf_counter()
     cfgs = task_cfgs(a.tasks, a.profile, overrides)
-    log.info("== 1/7 prepare")
+    partc = not a.skip_partc
+    log.info("== prepare")
     run_prepare(list(cfgs.values()))
-    log.info("== 2/7 extract features")
+    log.info("== extract features")
     extract_features(list(cfgs.values()))
-    for i, task in enumerate(cfgs, 3):
-        log.info("== %d/7 run matrix %s", i, task)
+    for task in cfgs:
+        log.info("== run matrix %s", task)
         run_matrix(task, a.profile, overrides, skip_existing=a.skip_existing)
-    log.info("== 5/7 aggregate + tables")
+    if partc:
+        log.info("== Part C (C1 missing modalities) runs")
+        run_partc(a.profile, overrides, skip_existing=a.skip_existing)
+    log.info("== aggregate + tables")
     aggregate(cfgs)
     make_tables(cfgs, CONFIG_DIR / "published_baselines.yaml")
-    log.info("== 6/7 figures")
+    log.info("== figures")
     make_figures(cfgs)
-    log.info("== 7/7 error analysis")
+    log.info("== error analysis")
     export_errors(cfgs)
     missing = check_outputs(cfgs)
+    if partc:
+        log.info("== Part C report")
+        missing += report_partc(a.profile, overrides)
     log.info("Finished in %.1f min", (time.perf_counter() - t0) / 60)
     return 1 if missing else 0
 

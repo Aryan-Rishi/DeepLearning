@@ -8,6 +8,8 @@
   python -m crisismmd figures          (confusion matrices, learning curves, summary bars)
   python -m crisismmd export-errors
   python -m crisismmd check-outputs
+  python -m crisismmd run-partc        [--models ...] [--p 0.25 0.5] [--seeds 0 1 2] [--skip-existing]
+  python -m crisismmd report-partc     (Part C tables, deltas, factorial effects, figures)
 
 Global options (before or after the subcommand): --profile PATH, --set key.sub=value (repeatable).
 """
@@ -89,6 +91,28 @@ def cmd_check(a):
         sys.exit(1)
 
 
+def cmd_partc(a):
+    from crisismmd.partc.train import run_partc
+    run_partc(a.profile, a.set, seeds=a.seeds, models=a.models, p_values=a.p, skip_existing=a.skip_existing)
+
+
+def report_partc(profile=None, overrides=None) -> list[Path]:
+    from crisismmd.partc.report import aggregate_partc, required_partc_outputs
+    cfg = load_task("taskC", profile, overrides)
+    aggregate_partc(cfg)
+    req = required_partc_outputs(cfg)
+    missing = [p for p in req if not p.exists()]
+    for p in missing:
+        log.error("MISSING Part C output: %s", p)
+    log.info("Part C output check: %d/%d required files present", len(req) - len(missing), len(req))
+    return missing
+
+
+def cmd_partc_report(a):
+    if report_partc(a.profile, a.set):
+        sys.exit(1)
+
+
 def build_parser() -> argparse.ArgumentParser:
     common = argparse.ArgumentParser(add_help=False)
     common.add_argument("--profile", default=None, help="overlay YAML, e.g. configs/profiles/quick.yaml")
@@ -118,6 +142,13 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("figures", parents=[common]).set_defaults(fn=cmd_figures)
     sub.add_parser("export-errors", parents=[common]).set_defaults(fn=cmd_errors)
     sub.add_parser("check-outputs", parents=[common]).set_defaults(fn=cmd_check)
+    s = sub.add_parser("run-partc", parents=[common])
+    s.add_argument("--seeds", type=int, nargs="+", default=None)
+    s.add_argument("--models", nargs="+", default=None)
+    s.add_argument("--p", type=float, nargs="+", default=None, help="subset of the modality-dropout grid")
+    s.add_argument("--skip-existing", action="store_true")
+    s.set_defaults(fn=cmd_partc)
+    sub.add_parser("report-partc", parents=[common]).set_defaults(fn=cmd_partc_report)
     return p
 
 

@@ -1,15 +1,17 @@
-# Raw data and images are never committed
-data/
+# Raw data and images are never committed.
+# Leading "/" anchors these to the repo root, so the code packages crisismmd/data/ and
+# crisismmd/features/ are NOT ignored (an unanchored "data/" matches every folder named data).
+/data/
 *.jpg
 *.jpeg
 *.JPG
 *.JPEG
 
 # Feature caches and per-run artefacts (large / regenerable)
-features/
-outputs/
-outputs_quick/
-results_quick/
+/features/
+/outputs/
+/outputs_quick/
+/results_quick/
 smoke_tmp*/
 
 # Python

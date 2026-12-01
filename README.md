@@ -1,13 +1,21 @@
-# CrisisMMD multimodal classification: Parts A and B
+# CrisisMMD multimodal classification: Parts A, B and C (C1)
 
 This is a reproducible PyTorch pipeline for the CrisisMMD v2.0 coursework.
 
 - **Part A**: informative vs not_informative.
 - **Part B**: five humanitarian classes.
+- **Part C (option C1)**: fusion under missing modalities (25%/50% missing images or text), see §12.
+
+> **Coding agents / new teammates:** read [`AGENTS.md`](AGENTS.md) first. It lists the evaluation rules the
+> code enforces, the commands, the data quirks and what is still left to do.
+
+**Contents:** 1 Environment · 2 Data · 3 Image features · 4 Running · 5 Configuration · 6 Experiment matrix ·
+7 Evaluation rules · 8 Outputs · 9 Reproducibility and hardware · 10 Smoke tests · 11 Layout ·
+12 Part C (C1) · 13 Running on Modal · 14 Results
 
 The models are text-only (TextCNN / BiLSTM), image-only (an MLP on cached features from a frozen ImageNet ResNet18) and late fusion of both. Each task is trained from scratch with seeds 0, 1 and 2. Selection uses validation macro-F1 only, and the test split is used once, for final evaluation.
 
-Part C is not implemented, but the design leaves room for it. The text and image branches are separate modules joined in `MultimodalClassifier.fuse()`, and the manifests keep `event_name`.
+Part C uses option **C1** (missing modalities): a 2×2 factorial of {concat, gated} fusion × {without, with} modality dropout on Part A's splits, evaluated under identical fixed masks (§12).
 
 ---
 
@@ -26,8 +34,21 @@ A CUDA build of the same torch version also works. The GPU is auto-detected (`de
 
 ## 2. Data preparation
 
-1. Download CrisisMMD **v2.0** (images + annotations) and the **agreed-label** data splits from the official page (see `CITATIONS_AND_LICENSES.md`).
-2. Arrange them like this (you can move the root with `--set paths.data_root=...`):
+1. Download CrisisMMD **v2.0** images and the official **agreed-label** splits:
+
+   ```bash
+   python scripts/download_data.py            # -> data/CrisisMMD_v2.0 (about 1.9 GB of images)
+   python scripts/download_data.py --splits-only   # just the six TSVs (1.6 MB), e.g. to inspect labels
+   ```
+
+   The official host `crisisnlp.qcri.org` stopped resolving in late 2026, so the script tries, in order:
+   the official URL → the Internet Archive snapshot of **the same official files** → the authors' Hugging Face
+   mirror ([`QCRI/CrisisMMD`](https://huggingface.co/datasets/QCRI/CrisisMMD), images only). The splits zip is
+   verified against the official SHA-256 (`32f2203b…843ff`), so the split membership is exactly the official one.
+   Hugging Face only hosts the *all-label* splits (13,608/2,237/2,237), which are **not** the splits the brief uses.
+   The row counts match the brief exactly (A 9,601/1,573/1,534; B 6,126/998/955, with 9 `affected_individuals` test
+   examples) and every referenced image exists, so no rows are excluded.
+2. The script produces this layout (you can move the root with `--set paths.data_root=...`):
 
 ```
 data/CrisisMMD_v2.0/
@@ -109,7 +130,9 @@ python run_all.py --profile configs/profiles/quick.yaml
 python run_all.py --skip-existing
 ```
 
-`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → aggregate + tables → figures → export-errors → check-outputs. It exits non-zero if a required output is missing.
+`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
+
+On a laptop CPU the full run (A + B + C) takes roughly 2–3 h; on Modal it takes about half an hour, almost all of it data download, because the 19 training jobs run in parallel (§13).
 
 ### Stage by stage
 
@@ -123,6 +146,9 @@ python -m crisismmd aggregate                     # runs.csv, selection.json, su
 python -m crisismmd figures                       # confusion matrices, learning curves, bar charts
 python -m crisismmd export-errors                 # error-analysis md/html/csv
 python -m crisismmd check-outputs                 # verifies every required file exists
+python -m crisismmd run-partc                     # Part C: 4 models (+ modality-dropout grid) x 3 seeds
+python -m crisismmd run-partc --models c1_gated_md --p 0.5 --seeds 0   # one Part C variant
+python -m crisismmd report-partc                  # Part C tables, deltas, factorial effects, figures
 ```
 
 Every command accepts `--profile <yaml>`, `--set key.sub=value` (repeatable) and `--tasks taskA taskB`. On Windows PowerShell, use the same commands with `python`.
@@ -187,6 +213,8 @@ These figures are for C=2; for C=5, add 771 to the head. The frozen ResNet18 (11
 
 That is **27 learned runs + 2 majority baselines**. `fusion_cnn_wce` differs from `fusion_cnn` only in `loss.type`. The majority baseline is deterministic, so it gets one row with an empty seed.
 
+Part C adds **24 runs**: `c1_concat` and `c1_gated` × 3 seeds, plus `c1_concat_md` and `c1_gated_md` × 3 modality-dropout rates × 3 seeds (the rate is chosen on validation, so 12 of those 18 runs are tuning runs). See §12.
+
 ## 7. Evaluation rules as implemented
 
 - **Training-only fitting:** the vocabulary, feature standardiser and class weights are fitted on **train** only.
@@ -214,6 +242,10 @@ That is **27 learned runs + 2 majority baselines**. `fusion_cnn_wce` differs fro
 | `results/figures/*.png` | macro-F1 and accuracy bars per task; per-class F1, CE vs weighted CE |
 | `results/error_analysis/task{A,B}_errors.{md,html,csv}` | **A:** cases where fusion helps (fusion right, both unimodal wrong) and fails (fusion wrong, a unimodal model right). **B:** stratified misclassifications, cases fixed or broken by weighting, top confusions |
 | `results/checkpoints/{task}/` | selected `model_best.pt` (self-contained: state_dict, vocab, classes, standardiser, config), `vocab.json`, `config.yaml`, `selection.json` |
+
+| `results/partC/` | Part C (C1): `main.*` (test macro-F1 per condition), `delta_vs_baseline.*`, `factorial_effects.*`, `tuning.*`, `selection.json`, `val_by_condition.*`, `gate_by_condition.*`, `masks.csv`, `runs.csv`, per-run `predictions/` and `curves/`, `figures/` |
+| `results/data_prep/` | `data_report.json` (expected / loaded / excluded / final counts), `exclusions_applied.txt`, feature-cache metadata, download provenance |
+| `results/compute_log.json` | Modal runs only: per-stage and per-job wall-clock, GPU type |
 
 `outputs/runs/...` holds every run's checkpoint and `run.json` (git-ignored). Raw images are never copied: the HTML error pages link to your local image files by path.
 
@@ -290,6 +322,12 @@ It then runs every stage for both tasks with seeds 0–2. It uses a randomly ini
 
 The test finishes in about 30 s on a CPU.
 
+```bash
+python tests/test_partc_smoke.py      # Part C: masks, zeroed missing inputs, tuning on validation only, outputs
+```
+
+Run both smoke tests after any code change. They need no real data and no downloads.
+
 ## 11. Repository layout
 
 ```
@@ -303,8 +341,57 @@ crisismmd/features/         frozen-ResNet18 extraction, cache formats, train-onl
 crisismmd/models/           TextCNN, BiLSTM, image branch, MLP head, MultimodalClassifier
 crisismmd/training/         trainer (early stopping), losses, majority baseline, matrix runner
 crisismmd/eval/             metrics, aggregation/selection, tables, figures, error analysis
-configs/                    all YAML configs
-tests/                      synthetic data generator + smoke test
+crisismmd/partc/            Part C (C1): fixed masks, missing-aware fusion models, trainer, report, figures
+configs/                    all YAML configs (tasks/taskC.yaml + experiments/taskC_*.yaml for Part C)
+scripts/download_data.py    data download with verified fallbacks
+modal_app.py                cloud run on Modal (detached; T4 GPUs)
+tests/                      synthetic data generator + smoke tests (Parts A/B and Part C)
+AGENTS.md / CLAUDE.md       instructions for coding agents
 ```
 
 Citations and licences are in `CITATIONS_AND_LICENSES.md`.
+
+## 12. Part C (C1): missing modalities
+
+**Question.** Fusion models are trained on complete tweet–image pairs, but in deployment an image fails to load or a tweet is empty. How much does simple fusion lose when one modality is missing, and does training for it help?
+
+**Hypothesis** (`configs/tasks/taskC.yaml`). Simple fusion trained only on complete pairs degrades sharply when a modality is missing at test time. Training with *modality dropout* makes fusion robust to 25%/50% missing images or text at little cost on complete inputs, and a *gated* fusion unit that sees the availability indicators adds further robustness.
+
+**Design: a 2×2 factorial.** Every cell uses Part A's official splits, manifest, vocabulary rule, feature cache, TextCNN, optimiser, budget (≤ 20 epochs, patience 3) and seeds 0, 1, 2.
+
+| | no modality dropout | modality dropout (rate tuned on validation) |
+|---|---|---|
+| **concat fusion** | `c1_concat` — **baseline** | `c1_concat_md` — ablation: no gate |
+| **gated fusion (GMU)** | `c1_gated` — ablation: no modality dropout | `c1_gated_md` — **proposed** |
+
+- **Missing inputs** are *zeroed representations*: the 256-d TextCNN output or the 512-d standardised image feature (0 = the training mean) is multiplied by its availability bit.
+- **Availability indicators** `[text_available, image_available]` go to every model. They are concatenated after the head's input dropout so they are never randomly erased.
+- **Gated fusion** is a Gated Multimodal Unit (Arevalo et al., 2017): `h = g·tanh(W_t t) + (1−g)·tanh(W_v v)` with `g = σ(W_g [t; v; a])`.
+- **Modality dropout** (Neverova et al., 2016): in each training batch, a share *p* of examples loses one modality (text or image, 50/50). The draws come from a seeded generator kept separate from the shuffling generator. *p* ∈ {0.25, 0.5, 0.75} is chosen per model on validation only.
+- **Evaluation conditions:** complete; images missing for 25% / 50% of rows; text missing for 25% / 50% of rows.
+  - The masks are fixed (`partc.mask_seed`), identical for every model and seed, and nested (the 25% set is a subset of the 50% set). They are saved to `results/partC/masks.csv`.
+  - Each condition removes only one modality.
+- **Tuning on validation conditions:** early stopping, checkpoint choice and the dropout rate all use the *mean dev macro-F1 over the five conditions*. Test is predicted once per condition, after selection.
+- **Reported:** test macro-F1 for every condition (mean ± std over seeds) in `main.md`, seed-paired differences from the baseline in `delta_vs_baseline.md`, and the factorial main effects and interaction in `factorial_effects.md`. Validation scores per condition and the mean GMU gate per condition are also reported.
+
+## 13. Running on Modal (cloud GPU, laptop can sleep)
+
+`modal_app.py` runs the whole pipeline in the cloud. Its orchestrator function also runs remotely, so with `--detach` nothing depends on your laptop staying awake.
+
+```bash
+pip install modal && modal setup                                   # once
+MODAL_PROFILE=<your-profile> modal run modal_app.py::smoke          # both smoke tests in the cloud image (~2 min)
+MODAL_PROFILE=<your-profile> modal run --detach modal_app.py::pipeline
+MODAL_PROFILE=<your-profile> modal app logs crisismmd-coursework   # follow progress
+MODAL_PROFILE=<your-profile> modal volume get crisismmd-coursework /project/results ./results   # when done
+```
+
+- **Stages:** download + `prepare` (CPU) → feature extraction (T4) → 19 training jobs in parallel (T4, one per task/model, or per Part C model and dropout rate; 3 seeds each) → merge, aggregate, figures, error analysis, output checks and the Part C report (CPU).
+- **Parallel jobs:** each job writes only under `/vol/jobs/<job>/` and the merge step combines them, so parallel writers never touch the same file.
+- **GPU:** T4. These models are tiny, so step time is Python and kernel-launch overhead. Larger GPUs cost more per second and finish these runs no faster.
+- **Cost:** one full run costs well under US$2.
+- **Determinism:** CUDA runs are deterministic except for a few kernels (§9), so GPU numbers can differ from CPU runs in the last digits.
+
+## 14. Results
+
+See `results/tables/*.md`, `results/partC/*.md` and `results/figures/`. A narrative summary of all three parts is in the team's shared write-up.

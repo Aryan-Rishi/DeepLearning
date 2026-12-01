@@ -1,0 +1,54 @@
+"""Part C figures, in the same style as ``crisismmd.eval.figures``."""
+from __future__ import annotations
+
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+from crisismmd.eval.figures import INK_2, MUTED, SERIES, _save, _style, plt
+
+C1_COLOR = {"c1_concat": MUTED, "c1_concat_md": SERIES[0], "c1_gated": SERIES[3], "c1_gated_md": SERIES[2]}
+C1_LABEL = {"c1_concat": "concat (baseline)", "c1_concat_md": "concat + modality dropout",
+            "c1_gated": "gated", "c1_gated_md": "gated + modality dropout (proposed)"}
+COND_LABEL = {"complete": "complete", "image_missing_25": "image\n25% missing", "image_missing_50": "image\n50% missing",
+              "text_missing_25": "text\n25% missing", "text_missing_50": "text\n50% missing"}
+
+
+def plot_partc(main_numeric: pd.DataFrame, tuning: pd.DataFrame, conds: list[str], out_dir: Path) -> None:
+    _style()
+    out_dir = Path(out_dir)
+    models = list(main_numeric["model"])
+    x = np.arange(len(conds))
+    w = 0.8 / max(len(models), 1)
+    fig, ax = plt.subplots(figsize=(9, 3.8))
+    lo = 1.0
+    for k, m in enumerate(models):
+        r = main_numeric[main_numeric["model"] == m].iloc[0]
+        means = np.array([r[f"{c}_mean"] for c in conds], dtype=float)
+        stds = np.nan_to_num(np.array([r[f"{c}_std"] for c in conds], dtype=float))
+        lo = min(lo, float(np.nanmin(means - stds)))
+        ax.bar(x - 0.4 + w * (k + 0.5), means, w * 0.92, yerr=stds, color=C1_COLOR.get(m, SERIES[k % len(SERIES)]),
+               label=C1_LABEL.get(m, m), error_kw={"ecolor": INK_2, "elinewidth": 1, "capsize": 2})
+    ax.set_xticks(x, [COND_LABEL.get(c, c) for c in conds], fontsize=8)
+    ax.set_ylim(max(0.0, lo - 0.05), 1.0)
+    ax.set_ylabel("test macro-F1 (mean ± std)")
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="lower left", ncol=2)
+    ax.set_title("C1: macro-F1 under missing modalities (identical fixed masks)")
+    _save(fig, out_dir / "macro_f1_by_condition.png")
+
+    fig, ax = plt.subplots(figsize=(5.2, 3.2))
+    md = tuning[tuning["modality_dropout"] > 0]
+    for m, g in md.groupby("model", sort=True):
+        g = g.sort_values("modality_dropout")
+        ax.errorbar(g["modality_dropout"], g["val_score_mean"], yerr=g["val_score_std"].fillna(0), marker="o",
+                    ms=4, capsize=2, color=C1_COLOR.get(m, SERIES[0]), label=C1_LABEL.get(m, m))
+    for m, g in tuning[tuning["modality_dropout"] == 0].groupby("model", sort=True):
+        ax.axhline(float(g["val_score_mean"].iloc[0]), color=C1_COLOR.get(m, MUTED), lw=1, ls="--",
+                   label=f"{C1_LABEL.get(m, m)} (p = 0)")
+    ax.set_xlabel("modality-dropout rate p")
+    ax.set_ylabel("val score (mean over conditions)")
+    ax.set_title("C1: tuning on validation conditions")
+    ax.legend(loc="best", fontsize=7)
+    _save(fig, out_dir / "tuning.png")

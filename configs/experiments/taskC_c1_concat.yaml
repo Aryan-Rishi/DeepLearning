@@ -1,0 +1,13 @@
+defaults: [../tasks/taskC.yaml]
+
+experiment:
+  name: c1_concat
+  kind: c1                  # Part C (missing modalities) trainer
+  text_encoder: cnn
+  use_image: true
+  fusion: concat           # concat | gated
+  modality_dropout: false   # true -> rate tuned over partc.modality_dropout_grid
+  note: "Baseline: simple concat fusion (TextCNN + ResNet18 features) + availability indicators, trained on complete pairs"
+
+loss:
+  type: ce

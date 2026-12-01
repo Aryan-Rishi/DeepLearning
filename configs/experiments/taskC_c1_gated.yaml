@@ -1,0 +1,13 @@
+defaults: [../tasks/taskC.yaml]
+
+experiment:
+  name: c1_gated
+  kind: c1                  # Part C (missing modalities) trainer
+  text_encoder: cnn
+  use_image: true
+  fusion: gated           # concat | gated
+  modality_dropout: false   # true -> rate tuned over partc.modality_dropout_grid
+  note: "Ablation: gated fusion (GMU) without modality dropout"
+
+loss:
+  type: ce

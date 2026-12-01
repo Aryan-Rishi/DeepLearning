@@ -1,14 +1,16 @@
 # Citations and licences
 
-> Items marked **[verify]** should be checked against the official pages before submission.
+> Checked on 2026-12-01. The remaining **[verify]** item is the module's own AI-use declaration wording (see the end).
 
 ## Dataset
 
 **CrisisMMD v2.0**
 - Alam, F., Ofli, F., & Imran, M. (2018). *CrisisMMD: Multimodal Twitter Datasets from Natural Disasters.* Proceedings of the 12th International AAAI Conference on Web and Social Media (ICWSM 2018).
-- Official page and downloads: CrisisNLP, https://crisisnlp.qcri.org/crisismmd **[verify URL]**
-- Licence: use the dataset under the terms stated on the official CrisisMMD/CrisisNLP page **[verify the exact licence string, e.g. a Creative Commons non-commercial licence]**. Tweets and images remain subject to the platform's (Twitter/X) content terms.
-- This repository contains **no raw images or tweet data**. Users must download them from the official source.
+- Official page and downloads: CrisisNLP, https://crisisnlp.qcri.org/crisismmd. As of 2026-12-01 this host no longer resolves (DNS NXDOMAIN), so `scripts/download_data.py` uses these sources:
+  - **Splits:** `crisismmd_datasplit_agreed_label.zip`, the official file, retrieved from its Internet Archive snapshot of 2025-07-15 (`https://web.archive.org/web/20250715040913/https://crisisnlp.qcri.org/data/crisismmd/crisismmd_datasplit_agreed_label.zip`). It is verified by SHA-256 `32f2203bbf0545057be2c6d5c95636cfb5032aef58d0f57e04c5dfac246843ff`, and its row counts equal the brief's.
+  - **Images:** the official `CrisisMMD_v2.0.tar.gz`, via its Internet Archive snapshot of 2024-12-18. The fallback is the dataset authors' Hugging Face mirror, https://huggingface.co/datasets/QCRI/CrisisMMD (`data_image/`).
+- Licence: **CC BY-NC-SA 4.0**, as stated on the authors' Hugging Face dataset card, which ships `licenses_by-nc-sa_4.0_legalcode.txt`. Non-commercial use only, with attribution, and derivatives under the same licence. The splits' Readme also points to the terms of use at https://dataverse.mpi-sws.org/dataset.xhtml?persistentId=doi%3A10.5072%2FFK2%2F0YU5RD. Tweets and images remain subject to the platform's (Twitter/X) content terms.
+- This repository contains **no raw images or tweet data**. Users must download them with the script above. The per-example prediction CSVs contain only tweet/image IDs, labels and probabilities.
 
 ## Published baselines
 
@@ -19,7 +21,7 @@
   - VGG16: 83.3 / 76.8
   - Fusion: 84.4 / 78.4
 
-- **Author baseline code:** the authors' public implementation (Python 2.7 / Keras) was used **only as a reference**. Everything here is reimplemented from scratch in modern PyTorch. Repository: https://github.com/firojalam/multimodal_social_media **[verify URL and licence]**
+- **Author baseline code:** the authors' public implementation (Python 2.7 / Keras) was used **only as a reference**. Everything here is reimplemented from scratch in modern PyTorch, and no code was copied. Repository: https://github.com/firojalam/multimodal_social_media. It has no licence file (checked 2026-12-01), which is another reason nothing was copied from it.
 
 ## Models and libraries
 
@@ -41,6 +43,17 @@
   - Pillow (MIT-CMU / HPND)
   - tqdm (MPL-2.0 / MIT)
 
+## Part C (C1) methods
+
+- **Gated Multimodal Unit:** Arevalo, J., Solorio, T., Montes-y-Gómez, M., & González, F. A. (2017). *Gated Multimodal Units for Information Fusion.* ICLR 2017 Workshop. arXiv:1702.01992. Reimplemented in `crisismmd/partc/model.py`.
+- **Modality dropout:** Neverova, N., Wolf, C., Taylor, G., & Nebout, F. (2016). *ModDrop: Adaptive Multi-Modal Gesture Recognition.* IEEE TPAMI 38(8), 1692–1706. Our variant drops one whole modality per example (zeroed representation plus an availability indicator).
+
+## Infrastructure
+
+- **Modal** (https://modal.com) ran the reported experiments on NVIDIA T4 GPUs (`modal_app.py`). The pipeline runs identically on a local CPU.
+- **huggingface_hub** (Apache-2.0) is used only for the image-download fallback.
+- **Internet Archive Wayback Machine** hosted the archived copies of the official CrisisNLP files.
+
 ## Related work cited by the brief (different targets/splits; not compared directly)
 
 - Abavisani, M., Wu, L., Hu, S., Tetreault, J., & Jaimes, A. (2020). *Multimodal Categorization of Crisis Events in Social Media.* CVPR 2020.
@@ -48,4 +61,8 @@
 
 ## AI assistance
 
-Parts of this code were written with an AI coding assistant. Follow the module's AI-use policy when declaring this in the submission.
+Parts of this code were written with AI coding assistants. Specifically:
+- `crisismmd/data/`, `crisismmd/features/`, `crisismmd/partc/`, `scripts/download_data.py`, `modal_app.py` and `tests/test_partc_smoke.py` were written with Claude Code (Anthropic).
+- The team reviewed the code and ran the experiments.
+
+Follow the module's AI-use policy when declaring this in the submission **[verify the declaration wording against the policy on Moodle]**.

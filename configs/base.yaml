@@ -21,6 +21,7 @@ data:
   splits: [train, dev, test]
   quoting: none                        # none | minimal  (csv.QUOTE_NONE / QUOTE_MINIMAL)
   check_images: decode                 # none | exists | decode
+  check_workers: 8                     # threads for the image check in `prepare`
   exclude_missing_features: true       # exclude rows whose image_id is absent from an existing cache
 
 tokenizer:
