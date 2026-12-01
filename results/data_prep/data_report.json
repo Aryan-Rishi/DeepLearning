@@ -1,0 +1,103 @@
+{
+  "taskA": {
+    "task": "taskA",
+    "tsv_stem": "informative",
+    "check_images": "decode",
+    "splits": {
+      "train": {
+        "expected": 9601,
+        "loaded": 9601,
+        "excluded": 0,
+        "final": 9601,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "informative": 6345,
+          "not_informative": 3256
+        }
+      },
+      "dev": {
+        "expected": 1573,
+        "loaded": 1573,
+        "excluded": 0,
+        "final": 1573,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "informative": 1056,
+          "not_informative": 517
+        }
+      },
+      "test": {
+        "expected": 1534,
+        "loaded": 1534,
+        "excluded": 0,
+        "final": 1534,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "informative": 1030,
+          "not_informative": 504
+        }
+      }
+    }
+  },
+  "taskB": {
+    "task": "taskB",
+    "tsv_stem": "humanitarian",
+    "check_images": "decode",
+    "splits": {
+      "train": {
+        "expected": 6126,
+        "loaded": 6126,
+        "excluded": 0,
+        "final": 6126,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "affected_individuals": 71,
+          "infrastructure_and_utility_damage": 612,
+          "rescue_volunteering_or_donation_effort": 912,
+          "other_relevant_information": 1279,
+          "not_humanitarian": 3252
+        }
+      },
+      "dev": {
+        "expected": 998,
+        "loaded": 998,
+        "excluded": 0,
+        "final": 998,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "affected_individuals": 9,
+          "infrastructure_and_utility_damage": 80,
+          "rescue_volunteering_or_donation_effort": 149,
+          "other_relevant_information": 239,
+          "not_humanitarian": 521
+        }
+      },
+      "test": {
+        "expected": 955,
+        "loaded": 955,
+        "excluded": 0,
+        "final": 955,
+        "loaded_minus_expected": 0,
+        "final_minus_expected": 0,
+        "by_reason": {},
+        "class_counts_final": {
+          "affected_individuals": 9,
+          "infrastructure_and_utility_damage": 81,
+          "rescue_volunteering_or_donation_effort": 126,
+          "other_relevant_information": 235,
+          "not_humanitarian": 504
+        }
+      }
+    }
+  }
+}

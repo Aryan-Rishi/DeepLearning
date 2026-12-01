@@ -1,0 +1,15 @@
+{
+  "task": "taskA",
+  "model": "fusion_cnn",
+  "seed": 0,
+  "mean_val_macro_f1": 0.8656967023351418,
+  "mean_val_macro_f1_all": {
+    "fusion_bilstm": 0.8580329735136072,
+    "fusion_cnn": 0.8656967023351418,
+    "image_mlp": 0.8098870475263943,
+    "text_bilstm": 0.7915467321935821,
+    "text_cnn": 0.7936833447567816
+  },
+  "source_run_dir": "/__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/project/outputs/runs/taskA/fusion_cnn/seed0",
+  "rule": "best mean val macro-F1 across seeds; median-val seed of that model"
+}

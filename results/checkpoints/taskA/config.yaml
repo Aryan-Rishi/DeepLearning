@@ -1,0 +1,126 @@
+seeds:
+- 0
+- 1
+- 2
+device: auto
+num_threads: null
+deterministic: true
+paths:
+  data_root: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/data/CrisisMMD_v2.0
+  splits_dir: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/data/CrisisMMD_v2.0/crisismmd_datasplit_agreed_label
+  image_root: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/data/CrisisMMD_v2.0
+  processed_dir: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/data/processed
+  feature_cache: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/features/resnet18_imagenet1k_v1.npz
+  exclusion_file: null
+  outputs_dir: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/jobs/taskA__fusion_cnn/outputs
+  results_dir: /__modal/volumes/vo-BizUHOqs8zyjx1Bldf3zOg/jobs/taskA__fusion_cnn/results
+data:
+  tsv_template: task_{stem}_text_img_agreed_lab_{split}.tsv
+  splits:
+  - train
+  - dev
+  - test
+  quoting: none
+  check_images: decode
+  check_workers: 8
+  exclude_missing_features: true
+tokenizer:
+  lowercase: true
+  strip_rt: true
+  url_token: <url>
+  user_token: <user>
+  number_token: <num>
+  hashtag_token: <hashtag>
+  keep_punct: '!?'
+vocab:
+  min_freq: 2
+  max_size: null
+  max_len: 64
+text:
+  embed_dim: 128
+  embed_dropout: 0.2
+  out_dim: 256
+  cnn:
+    kernel_sizes:
+    - 2
+    - 3
+    - 4
+    - 5
+    num_filters: 64
+  bilstm:
+    hidden_size: 128
+    num_layers: 1
+image:
+  feature_dim: 512
+  pretrained: true
+  standardize: true
+  extract_batch_size: 32
+  extract_num_workers: 0
+features:
+  keying: image_id
+  id_key: image_ids
+  feat_key: features
+head:
+  hidden_dim: 256
+  dropout: 0.5
+training:
+  optimizer: adam
+  lr: 0.001
+  weight_decay: 0.0
+  batch_size: 64
+  eval_batch_size: 256
+  max_epochs: 20
+  patience: 3
+  min_delta: 0.0
+  grad_clip: 5.0
+  min_batch_len: 5
+loss:
+  type: ce
+analysis:
+  split: test
+  n_per_category_A: 6
+  n_examples_B: 8
+  top_confusions: 10
+task:
+  name: taskA
+  description: Informativeness (binary)
+  stem: informative
+  classes:
+  - informative
+  - not_informative
+  positive_class: informative
+  expected_counts:
+    train: 9601
+    dev: 1573
+    test: 1534
+  experiments:
+  - majority
+  - text_cnn
+  - text_bilstm
+  - image_mlp
+  - fusion_cnn
+  - fusion_bilstm
+report:
+  focus_class: null
+  imbalance_pair: null
+  error_analysis:
+    fusion:
+    - fusion_cnn
+    - fusion_bilstm
+    text: text_cnn
+    image: image_mlp
+experiment:
+  name: fusion_cnn
+  kind: neural
+  text_encoder: cnn
+  use_image: true
+  note: 'Late fusion: TextCNN + ResNet18 features, MLP head'
+_meta:
+  config_path: /root/project/configs/experiments/taskA_fusion_cnn.yaml
+  profile: null
+  overrides:
+  - paths.data_root=/vol/data/CrisisMMD_v2.0
+  - paths.processed_dir=/vol/data/processed
+  - paths.feature_cache=/vol/features/resnet18_imagenet1k_v1.npz
+  - paths.outputs_dir=/vol/jobs/taskA__fusion_cnn/outputs
+  - paths.results_dir=/vol/jobs/taskA__fusion_cnn/results

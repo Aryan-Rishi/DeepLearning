@@ -1,0 +1,6 @@
+gold,pred_affected_individuals,pred_infrastructure_and_utility_damage,pred_rescue_volunteering_or_donation_effort,pred_other_relevant_information,pred_not_humanitarian
+affected_individuals,5,1,3,0,0
+infrastructure_and_utility_damage,0,70,2,3,6
+rescue_volunteering_or_donation_effort,3,4,100,4,15
+other_relevant_information,0,5,2,204,24
+not_humanitarian,7,13,32,35,417

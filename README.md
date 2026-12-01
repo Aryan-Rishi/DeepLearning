@@ -134,7 +134,7 @@ python run_all.py --skip-existing
 
 `run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
 
-On a laptop CPU the full run (A + B + C) takes roughly 2–3 h; on Modal it takes about half an hour, almost all of it data download, because the 19 training jobs run in parallel (§13).
+On a laptop CPU the full run (A + B + C) takes roughly 2–3 h. On Modal it took 15.9 min: 6.2 min download + `prepare`, 6.0 min feature extraction, 2.4 min for all 51 training runs (19 parallel T4 jobs) and 1.3 min of reporting (§9, §13).
 
 ### Stage by stage
 
@@ -267,19 +267,22 @@ model, ckpt = load_checkpoint("results/checkpoints/taskA/model_best.pt")   # ckp
 - **GPU:** a few CUDA kernels (e.g. the embedding backward pass) have no deterministic variant, so results may differ in the last digits.
 - **Memory:** the pipeline fits in 8 GB of RAM. The feature cache is about 26 MB, and extraction streams batches of 32 under `no_grad`.
 
-### Hardware and runtime (please fill in)
+### Hardware and runtime (the reported results)
 
 | Item | Value |
 |---|---|
-| CPU model / cores / threads | |
-| RAM | |
-| GPU (if used) | |
-| OS / Python / torch | |
-| Image check (`prepare`, decode) | |
-| Feature extraction (~13k images) | |
-| Task A: text_cnn / text_bilstm / image_mlp / fusion_cnn / fusion_bilstm (s per run, mean) | |
-| Task B: text_cnn / image_mlp / fusion_cnn / fusion_cnn_wce (s per run, mean) | |
-| Full `run_all.py` wall-clock | |
+| Platform | Modal cloud containers (`modal_app.py`), one GPU per training job |
+| GPU | Tesla T4 (16 GB), one per job; 19 jobs ran in parallel |
+| CPU / RAM per training container | x86_64, 4 vCPU and 16 GB memory requested (the `ram_gb` column in runs.csv shows the host's memory, not the container's) |
+| OS / Python / torch | Debian slim / Python 3.11.12 / torch 2.10.0+cu128 |
+| Image check (`prepare`, decode, 16 threads) | 17 s for 12,708 images |
+| Feature extraction (12,708 images, T4, 8 loader workers) | 343 s (37 img/s; bounded by JPEG reads from the network volume) |
+| Task A mean train time per run (s): text_cnn / text_bilstm / image_mlp / fusion_cnn / fusion_bilstm | 13 / 10 / 4 / 12 / 7 |
+| Task B mean train time per run (s): text_cnn / image_mlp / fusion_cnn / fusion_cnn_wce | 10 / 2 / 8 / 11 |
+| Part C mean train time per run (s): concat / concat+MD / gated / gated+MD | 12 / 14 / 14 / 10 |
+| Data download (splits + 1.9 GB images) | 5.7 min (32 byte ranges, 12 at a time, from the Internet Archive) + 3 s for the splits |
+| Training stage wall-clock (19 parallel jobs) | 2.4 min (slowest job 1.0 min) |
+| Full `modal_app.py::pipeline` wall-clock | 15.9 min (setup 6.2, extraction 6.0, training 2.4, report 1.3) |
 
 Rough expectations on a laptop CPU with cached features:
 
@@ -396,4 +399,54 @@ MODAL_PROFILE=<your-profile> modal volume get crisismmd-coursework /project/resu
 
 ## 14. Results
 
-See `results/tables/*.md`, `results/partC/*.md` and `results/figures/`. A narrative summary of all three parts is in the team's shared write-up.
+The full tables are in `results/tables/*.md` and `results/partC/*.md`, with figures in `results/figures/` and `results/partC/figures/`. All numbers are test scores, mean ± std over seeds 0, 1 and 2, from the Modal run of 2026-12-01.
+
+**Part A (informativeness)**
+
+| model | macro-F1 | accuracy |
+|---|---|---|
+| majority | 0.402 | 67.1% |
+| text_cnn | 0.805 ± 0.007 | 83.4% |
+| text_bilstm | 0.805 ± 0.013 | 83.0% |
+| image_mlp | 0.815 ± 0.008 | 84.0% |
+| **fusion_cnn** | **0.872 ± 0.003** | **88.8%** |
+| fusion_bilstm | 0.876 ± 0.010 | 89.0% |
+
+- Fusion adds about +0.06 macro-F1 over either modality.
+- Swapping TextCNN for BiLSTM inside fusion makes no reliable difference: +0.004 on test, −0.008 on validation, both within one seed std.
+
+**Part B (five humanitarian classes)**
+
+| model | macro-F1 | weighted-F1 | accuracy |
+|---|---|---|---|
+| text_cnn | 0.558 ± 0.029 | 0.734 | 73.8% |
+| image_mlp | 0.626 ± 0.031 | 0.769 | 77.2% |
+| fusion_cnn (CE) | 0.751 ± 0.033 | 0.844 | 84.4% |
+| fusion_cnn_wce (class-weighted CE) | 0.746 ± 0.008 | 0.830 | 82.8% |
+
+- Class weighting leaves macro-F1 unchanged but cuts its seed std from 0.033 to 0.008.
+- It raises `affected_individuals` from 3.7/9 to 5.0/9 correct (per seed: CE 3, 6, 2; weighted 5, 4, 6).
+- The cost lands on the common classes: `not_humanitarian` F1 −0.022 and accuracy −1.6 points.
+
+**Part C (C1, missing modalities)**
+
+| model | complete | images 50% missing | text 50% missing | mean over 4 missing conditions |
+|---|---|---|---|---|
+| concat (baseline) | 0.873 | 0.814 | 0.801 | 0.823 |
+| concat + modality dropout (p = 0.5) | 0.874 | 0.833 | 0.841 | **0.848** |
+| gated | 0.858 | 0.811 | 0.827 | 0.829 |
+| gated + modality dropout (proposed, p = 0.5) | 0.866 | 0.819 | 0.838 | 0.838 |
+
+- Modality dropout is the effective ingredient: +0.017 ± 0.001 on missing inputs in the factorial analysis, positive for every seed, with no cost on complete inputs.
+- The GMU gate adds nothing on average (−0.002 ± 0.005) and costs about 0.011 on complete inputs.
+- So the hypothesis holds for modality dropout but not for the gate. See `results/partC/factorial_effects.md`.
+
+**Published baselines (accuracy):** ours vs Ofli et al. (2020).
+
+| | Part A | Part B |
+|---|---|---|
+| text | 83.4 vs 80.8 | 73.8 vs 70.4 |
+| image | 84.0 vs 83.3 | 77.2 vs 76.8 |
+| fusion | 88.8 vs 84.4 | 84.4 vs 78.4 |
+
+The architectures and preprocessing differ (see `results/tables/published_comparison.md`), so this is context, not a like-for-like comparison.

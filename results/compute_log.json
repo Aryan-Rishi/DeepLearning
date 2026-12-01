@@ -1,0 +1,198 @@
+{
+  "started_utc": "2026-12-01T15:14:53Z",
+  "setup": {
+    "download_s": 341.8,
+    "prepare_s": 16.8,
+    "download_manifest": {
+      "splits_source": "existing",
+      "images_source": "https://web.archive.org/web/20241218122122id_/https://crisisnlp.qcri.org/data/crisismmd/CrisisMMD_v2.0.tar.gz",
+      "n_images_referenced": 12708,
+      "n_images_missing": 0,
+      "finished": "2026-12-01T15:20:37",
+      "elapsed_s": 341.6
+    }
+  },
+  "setup_wall_s": 371.5,
+  "extract": {
+    "extract_stage_s": 352.5,
+    "feature_meta": {
+      "n_images": 12708,
+      "feature_dim": 512,
+      "model": "resnet18",
+      "weights": "IMAGENET1K_V1",
+      "transforms": "ImageClassification(\n    crop_size=[224]\n    resize_size=[256]\n    mean=[0.485, 0.456, 0.406]\n    std=[0.229, 0.224, 0.225]\n    interpolation=InterpolationMode.BILINEAR\n)",
+      "device": "cuda",
+      "gpu": "Tesla T4",
+      "cpu": "x86_64",
+      "torch_version": "2.10.0+cu128",
+      "torchvision_version": "0.25.0+cu128",
+      "extract_time_s": 343.19,
+      "created": "2026-12-01T15:26:59+00:00"
+    }
+  },
+  "extract_wall_s": 358.2,
+  "training_wall_s": 143.3,
+  "finalize": {
+    "aggregate_s": 3.8,
+    "figures_s": 12.6,
+    "export-errors_s": 1.4,
+    "check-outputs_s": 0.6,
+    "report-partc_s": 8.7
+  },
+  "jobs": [
+    {
+      "id": "taskA__fusion_bilstm",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "fusion_bilstm",
+      "job_wall_s": 32.6,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskA__fusion_cnn",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "fusion_cnn",
+      "job_wall_s": 58.8,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskA__image_mlp",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "image_mlp",
+      "job_wall_s": 23.1,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskA__majority",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "majority",
+      "job_wall_s": 7.0,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskA__text_bilstm",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "text_bilstm",
+      "job_wall_s": 38.7,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskA__text_cnn",
+      "kind": "matrix",
+      "task": "taskA",
+      "model": "text_cnn",
+      "job_wall_s": 55.3,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskB__fusion_cnn",
+      "kind": "matrix",
+      "task": "taskB",
+      "model": "fusion_cnn",
+      "job_wall_s": 35.9,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskB__fusion_cnn_wce",
+      "kind": "matrix",
+      "task": "taskB",
+      "model": "fusion_cnn_wce",
+      "job_wall_s": 41.9,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskB__image_mlp",
+      "kind": "matrix",
+      "task": "taskB",
+      "model": "image_mlp",
+      "job_wall_s": 22.6,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskB__majority",
+      "kind": "matrix",
+      "task": "taskB",
+      "model": "majority",
+      "job_wall_s": 5.0,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskB__text_cnn",
+      "kind": "matrix",
+      "task": "taskB",
+      "model": "text_cnn",
+      "job_wall_s": 40.1,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_concat",
+      "kind": "partc",
+      "model": "c1_concat",
+      "p": null,
+      "job_wall_s": 47.5,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_concat_md__p25",
+      "kind": "partc",
+      "model": "c1_concat_md",
+      "p": 0.25,
+      "job_wall_s": 55.2,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_concat_md__p50",
+      "kind": "partc",
+      "model": "c1_concat_md",
+      "p": 0.5,
+      "job_wall_s": 46.1,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_concat_md__p75",
+      "kind": "partc",
+      "model": "c1_concat_md",
+      "p": 0.75,
+      "job_wall_s": 61.6,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_gated",
+      "kind": "partc",
+      "model": "c1_gated",
+      "p": null,
+      "job_wall_s": 51.8,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_gated_md__p25",
+      "kind": "partc",
+      "model": "c1_gated_md",
+      "p": 0.25,
+      "job_wall_s": 39.7,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_gated_md__p50",
+      "kind": "partc",
+      "model": "c1_gated_md",
+      "p": 0.5,
+      "job_wall_s": 43.3,
+      "gpu": "Tesla T4"
+    },
+    {
+      "id": "taskC__c1_gated_md__p75",
+      "kind": "partc",
+      "model": "c1_gated_md",
+      "p": 0.75,
+      "job_wall_s": 43.7,
+      "gpu": "Tesla T4"
+    }
+  ],
+  "gpu_type": "T4",
+  "finished_utc": "2026-12-01T15:30:45Z"
+}

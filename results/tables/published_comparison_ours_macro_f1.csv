@@ -1,0 +1,7 @@
+task,our_model,test_macro_f1
+taskA,text_cnn,0.8054 ± 0.0074
+taskA,image_mlp,0.8148 ± 0.0076
+taskA,fusion_cnn,0.8715 ± 0.0025
+taskB,text_cnn,0.5578 ± 0.0293
+taskB,image_mlp,0.6255 ± 0.0307
+taskB,fusion_cnn,0.7505 ± 0.0332

@@ -21,11 +21,12 @@ covers what an agent needs in order to change things without breaking the markin
 Done:
 - **Code complete for A, B and C1.** Both smoke tests pass.
 - **Data:** the official agreed-label splits were recovered and verified, and the images are available (see §6).
-- **Experiments:** the full run executes on Modal (`modal_app.py`). When it finishes, its outputs are copied into `results/` and committed. If `results/` is missing, the run is still pending.
+- **Experiments:** the full run was executed on Modal T4s on 2026-12-01 (15.9 min wall-clock), and its outputs are committed in `results/`. Part C per-example predictions are gzipped (`results/partC/predictions/*.csv.gz`; pandas reads them directly). The headline numbers are in README §14.
 
 Still for the team (humans):
 - Write the analysis prose: six fusion helps/fails discussions (from `results/error_analysis/taskA_errors.md`), at least four Part B errors and the common-vs-rare trade-off (`taskB_errors.md`, `taskB_tradeoff.md`), Part C conclusions, and the published-baseline differences (`published_comparison.md`).
 - Record the 8–10 min video and the contribution statement.
+- Optionally regenerate `results/error_analysis/*.html` locally after `scripts/download_data.py`. The committed HTML links images at the Modal path `/vol/data/...`.
 - Check the AI-use declaration wording in `CITATIONS_AND_LICENSES.md` against the module policy on Moodle.
 
 ## 3. Commands

@@ -1,0 +1,8 @@
+{
+  "splits_source": "existing",
+  "images_source": "https://web.archive.org/web/20241218122122id_/https://crisisnlp.qcri.org/data/crisismmd/CrisisMMD_v2.0.tar.gz",
+  "n_images_referenced": 12708,
+  "n_images_missing": 0,
+  "finished": "2026-12-01T15:20:37",
+  "elapsed_s": 341.6
+}
