@@ -45,6 +45,8 @@ A CUDA build of the same torch version also works. The GPU is auto-detected (`de
    the official URL → the Internet Archive snapshot of **the same official files** → the authors' Hugging Face
    mirror ([`QCRI/CrisisMMD`](https://huggingface.co/datasets/QCRI/CrisisMMD), images only). The splits zip is
    verified against the official SHA-256 (`32f2203b…843ff`), so the split membership is exactly the official one.
+   The archive throttles single connections (~0.5 MB/s), so the script fetches the 1.9 GB image tarball as 32 byte
+   ranges, 12 at a time (about 10–25 MB/s, roughly 3–5 minutes on a cloud machine), and resumes any range that drops.
    Hugging Face only hosts the *all-label* splits (13,608/2,237/2,237), which are **not** the splits the brief uses.
    The row counts match the brief exactly (A 9,601/1,573/1,534; B 6,126/998/955, with 9 `affected_individuals` test
    examples) and every referenced image exists, so no rows are excluded.

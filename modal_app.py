@@ -100,14 +100,16 @@ def job_specs() -> list[dict]:
 
 
 # ----------------------------------------------------------------------------- stages
-@app.function(image=image, volumes={VOL: volume}, cpu=8, memory=8192, timeout=4 * 3600)
+@app.function(image=image, volumes={VOL: volume}, cpu=8, memory=8192, timeout=4 * 3600,
+              retries=modal.Retries(max_retries=2, initial_delay=10.0))
 def setup_data() -> dict:
     volume.reload()
     t = {}
     marker = Path(DATA_ROOT) / "download_manifest.json"
     done = marker.exists() and json.loads(marker.read_text()).get("n_images_missing", 1) == 0
     if not done:
-        t["download_s"] = _run(["python", "scripts/download_data.py", "--dest", DATA_ROOT, "--tmp", "/tmp/dl"])
+        # Archive parts live on the Volume (committed in the background), so a restarted container resumes them.
+        t["download_s"] = _run(["python", "scripts/download_data.py", "--dest", DATA_ROOT, "--tmp", f"{VOL}/data/_downloads"])
         volume.commit()
     else:
         print("Data already downloaded:", marker.read_text(), flush=True)

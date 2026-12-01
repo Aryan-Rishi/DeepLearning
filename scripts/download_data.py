@@ -32,7 +32,9 @@ import json
 import shutil
 import sys
 import tarfile
+import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 import urllib.error
 import urllib.request
 import zipfile
@@ -47,6 +49,8 @@ SPLITS_URLS = [
     "crisismmd_datasplit_agreed_label.zip",
 ]
 TAR_SIZE = 1_902_053_684
+# SHA-256 of the archived official tarball as served on 2026-12-01 (a mismatch is logged, not fatal).
+TAR_SHA256 = "351b9be6123a5d5074407d792bfdddc1f470d4909f65ddd429b584d24607d43f"
 TAR_URLS = [
     "https://crisisnlp.qcri.org/data/crisismmd/CrisisMMD_v2.0.tar.gz",
     "https://web.archive.org/web/20241218122122id_/https://crisisnlp.qcri.org/data/crisismmd/CrisisMMD_v2.0.tar.gz",
@@ -96,6 +100,74 @@ def fetch(url: str, dest: Path, expected_size: int | None = None, attempts: int 
                 break  # DNS failure: the host is gone, do not retry
             time.sleep(min(60, 5 * attempt))
     raise IOError(f"could not download {url}")
+
+
+def fetch_parallel(url: str, dest: Path, size: int, parts: int = 32, workers: int = 12, attempts: int = 30) -> Path:
+    """Download ``size`` bytes as ``parts`` concurrent HTTP Range requests, each resumable, then join.
+
+    The Internet Archive throttles each connection (~0.2-1 MB/s) and refuses connections when too many
+    are open at once, so ``workers`` (12) ranges run concurrently out of ``parts`` (32); a refused or
+    dropped range waits and resumes from the bytes it already has.
+    """
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    chunk = -(-size // parts)
+    spans = [(i * chunk, min(size, (i + 1) * chunk) - 1) for i in range(parts) if i * chunk < size]
+    paths = [dest.with_name(f"{dest.name}.part{i:03d}") for i in range(len(spans))]
+    got = [0] * len(spans)
+
+    def get(i: int) -> None:
+        start, end = spans[i]
+        need = end - start + 1
+        for attempt in range(1, attempts + 1):
+            have = paths[i].stat().st_size if paths[i].exists() else 0
+            got[i] = have
+            if have >= need:
+                return
+            req = urllib.request.Request(url, headers={**UA, "Range": f"bytes={start + have}-{end}"})
+            try:
+                with urllib.request.urlopen(req, timeout=60) as r:
+                    if r.status != 206:
+                        raise IOError(f"server ignored Range (HTTP {r.status})")
+                    with open(paths[i], "ab") as f:
+                        while block := r.read(1 << 18):
+                            f.write(block)
+                            got[i] += len(block)
+            except (urllib.error.URLError, OSError) as e:
+                if attempt % 5 == 1:
+                    log(f"  part {i} attempt {attempt}/{attempts}: {e} (retrying)")
+                time.sleep(min(60, 5 * attempt))
+        if not paths[i].exists() or paths[i].stat().st_size != need:
+            raise IOError(f"part {i} incomplete")
+
+    t0 = time.time()
+    with ThreadPoolExecutor(min(workers, len(spans))) as ex:
+        futs = [ex.submit(get, i) for i in range(len(spans))]
+        while not all(f.done() for f in futs):
+            time.sleep(1)
+            if int(time.time() - t0) % 30 == 0:
+                done = sum(got)
+                log(f"  {done / 1e6:,.0f}/{size / 1e6:,.0f} MB ({done / 1e6 / max(time.time() - t0, 1e-6):.1f} MB/s, "
+                    f"{min(workers, len(spans))} parallel ranges)")
+                time.sleep(1)
+        for f in futs:
+            f.result()
+    with open(dest, "wb") as out:
+        for pth in paths:
+            with open(pth, "rb") as src:
+                shutil.copyfileobj(src, out, 1 << 22)
+            pth.unlink()
+    if dest.stat().st_size != size:
+        raise IOError(f"joined size {dest.stat().st_size} != {size}")
+    return dest
+
+
+def supports_ranges(url: str) -> bool:
+    try:
+        req = urllib.request.Request(url, headers={**UA, "Range": "bytes=0-0"})
+        with urllib.request.urlopen(req, timeout=60) as r:
+            return r.status == 206
+    except (urllib.error.URLError, OSError):
+        return False
 
 
 def sha256(path: Path) -> str:
@@ -167,10 +239,16 @@ def images_from_tarball(dest: Path, tmp: Path) -> str | None:
     for url in TAR_URLS:
         log(f"Images: trying {url}")
         try:
-            tar = fetch(url, tmp / "CrisisMMD_v2.0.tar.gz", expected_size=TAR_SIZE)
-        except IOError:
+            if supports_ranges(url):
+                tar = fetch_parallel(url, tmp / "CrisisMMD_v2.0.tar.gz", TAR_SIZE)
+            else:
+                tar = fetch(url, tmp / "CrisisMMD_v2.0.tar.gz", expected_size=TAR_SIZE)
+        except IOError as e:
+            log(f"  failed: {e}")
             continue
-        log(f"  downloaded; sha256 {sha256(tar)}; extracting data_image/ ...")
+        digest = sha256(tar)
+        log(f"  downloaded; sha256 {digest}{'' if digest == TAR_SHA256 else ' (differs from the 2026-12-01 hash!)'}; "
+            "extracting data_image/ ...")
         n = extract_images(tar, dest)
         log(f"  extracted {n:,} images")
         tar.unlink(missing_ok=True)
