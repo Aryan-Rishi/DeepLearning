@@ -6,6 +6,7 @@
 
 Stages: prepare -> extract-features (skipped if the cache exists) -> run-matrix taskA -> run-matrix taskB
         -> Part C (C1) runs -> aggregate (+tables) -> figures -> export-errors -> check-outputs -> Part C report
+        -> energy (environmental-impact log, tables, figures)
         (--skip-partc leaves Part C out)
 """
 from __future__ import annotations
@@ -68,6 +69,9 @@ def main(argv=None) -> int:
     if partc:
         log.info("== Part C report")
         missing += report_partc(a.profile, overrides)
+    log.info("== environmental impact (energy / emissions estimates)")
+    from crisismmd.energy.report import run_energy
+    run_energy(a.profile, [o for o in overrides if o.startswith("paths.results_dir=")])
     log.info("Finished in %.1f min", (time.perf_counter() - t0) / 60)
     return 1 if missing else 0
 

@@ -144,7 +144,7 @@ python run_all.py --profile configs/profiles/quick.yaml
 python run_all.py --skip-existing
 ```
 
-`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
+`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report → energy. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
 
 On a laptop CPU the full run (A + B + C) takes roughly 2–3 h. On Modal it took 15.9 min: 6.2 min download + `prepare`, 6.0 min feature extraction, 2.4 min for all 51 training runs (19 parallel T4 jobs) and 1.3 min of reporting (§9, §13).
 
@@ -163,6 +163,7 @@ python -m crisismmd check-outputs                 # verifies every required file
 python -m crisismmd run-partc                     # Part C: 4 models (+ modality-dropout grid) x 3 seeds
 python -m crisismmd run-partc --models c1_gated_md --p 0.5 --seeds 0   # one Part C variant
 python -m crisismmd report-partc                  # Part C tables, deltas, factorial effects, figures
+python -m crisismmd energy                        # environmental impact: run log, kWh / kgCO2e, scaling, figures (§15)
 ```
 
 Every command accepts `--profile <yaml>`, `--set key.sub=value` (repeatable) and `--tasks taskA taskB`. On Windows PowerShell, use the same commands with `python`.
@@ -260,6 +261,7 @@ Part C adds **24 runs**: `c1_concat` and `c1_gated` × 3 seeds, plus `c1_concat_
 | `results/partC/` | Part C (C1): `main.*` (test macro-F1 per condition), `delta_vs_baseline.*`, `factorial_effects.*`, `tuning.*`, `selection.json`, `val_by_condition.*`, `gate_by_condition.*`, `masks.csv`, `runs.csv`, per-run `predictions/` and `curves/`, `figures/` |
 | `results/data_prep/` | `data_report.json` (expected / loaded / excluded / final counts), `exclusions_applied.txt`, feature-cache metadata, download provenance |
 | `results/compute_log.json` | Modal runs only: per-stage and per-job wall-clock, GPU type |
+| `results/energy/` | environmental impact (§15): `experiment_log.csv` (one row per run, every compulsory field), stage / family / model tables, marginal carbon cost, 10×/100× scaling, sensitivity, `energy_report.md`, `figures/` |
 
 `outputs/runs/...` holds every run's checkpoint and `run.json` (git-ignored). Raw images are never copied: the HTML error pages link to your local image files by path.
 
@@ -462,3 +464,33 @@ The full tables are in `results/tables/*.md` and `results/partC/*.md`, with figu
 | fusion | 88.8 vs 84.4 | 84.4 vs 78.4 |
 
 The architectures and preprocessing differ (see `results/tables/published_comparison.md`), so this is context, not a like-for-like comparison.
+
+## 15. Environmental impact
+
+`python -m crisismmd energy` builds everything the Environmental Impact Reporting Guidance asks for, from the existing run records. It does not retrain anything and takes a few seconds.
+
+**Inputs**
+
+| File | What it supplies |
+|---|---|
+| `results/runs.csv` | training-loop time per run |
+| `results/partC/runs.csv` | the same for Part C runs |
+| `results/compute_log.json` | wall-clock of each Modal job and stage |
+| `configs/energy_manual_runs.csv` | runs that left no record in `results/`: debug runs, smoke tests, failed or repeated runs |
+| `configs/energy.yaml` | every assumption: power per device, utilisation, PUE, carbon intensity, run classification, comparisons, scaling |
+
+**Method.** Nothing was metered, so energy is estimated with the guidance's backup formula, E = t × (P_cpu·u_cpu + P_gpu·u_gpu + P_ram) × PUE / 1000, and C = E × I.
+- Each uncertain input is a [low, central, high] triple. Results are reported as a central value with an outer low–high range, plus a one-at-a-time sensitivity table.
+- A Modal job's wall time minus its runs' training time counts as evaluation overhead, split evenly across the job's seeds.
+
+**Run labels**
+- All Part A/B runs, and the selected Part C variants, are `final`.
+- Part C modality-dropout rates that were tuned on validation but not selected are `exploratory`.
+- Hand-entered rows carry their own label.
+
+**Before submitting**
+1. Add every debug, failed or repeated run you remember to `configs/energy_manual_runs.csv`: earlier Modal attempts, local quick-profile runs, smoke-test runs. Hiding failed runs is explicitly penalised.
+2. Check the carbon-intensity assumption in `configs/energy.yaml`. The Modal region was not recorded; the central value assumes a US-grid average.
+3. Re-run `python -m crisismmd energy`.
+
+The report section's prose (7.1–7.6) uses the numbers in `results/energy/energy_report.md` and the figures in `results/energy/figures/`.

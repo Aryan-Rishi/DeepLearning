@@ -1,0 +1,9 @@
+task,model,baseline,question,delta_macro_f1_points,seed_std_points,delta_energy_kwh,delta_emissions_g,delta_energy_pct,marginal_g_per_f1_point,verdict
+taskA,fusion_cnn,text_cnn,Does adding the image branch pay off?,6.615615911798189,0.7390324210844658,3.520533333333333e-05,0.013025973333333371,4.001723966448961,0.0019689736385848896,same cost within timing noise; gains F1
+taskA,fusion_cnn,image_mlp,Does adding the text branch pay off?,5.672900433360906,0.7590644347755254,0.0005610884999999999,0.20760274499999998,158.55735564654913,0.036595520658028874,"costs more, gains F1"
+taskA,fusion_bilstm,fusion_cnn,BiLSTM vs TextCNN inside fusion,0.4376879919972487,0.959267233865139,-0.0003988611666666665,-0.14757863166666665,-43.59331387527716,,better and no more costly; F1 difference is within one seed std
+taskB,fusion_cnn,image_mlp,Does fusion pay off on five classes?,12.506411262655659,3.323773256272776,0.00024884066666666654,0.09207104666666664,76.92157888093473,0.0073619078033674,"costs more, gains F1"
+taskB,fusion_cnn_wce,fusion_cnn,Does class weighting pay off?,-0.45623848482341245,3.323773256272776,0.00010775800000000001,0.03987046000000002,18.82762542883177,,same cost within timing noise; no F1 gain; F1 difference is within one seed std
+taskC,c1_concat_md,c1_concat,Does modality dropout pay off?,2.0004575962553894,0.24365242600664197,-2.7963833333333426e-05,-0.010346618333333373,-3.6295494294994706,,same cost within timing noise; gains F1
+taskC,c1_gated_md,c1_concat,Does the proposed model pay off?,1.0828802783189317,0.6203579294179745,-7.429100000000009e-05,-0.027487670000000065,-9.642556993269089,,same cost within timing noise; gains F1
+taskC,c1_gated_md,c1_concat_md,Does the gate add anything?,-0.9175773179364577,0.6203579294179745,-4.6327166666666666e-05,-0.01714105166666669,-6.239472294851167,,same cost within timing noise; no F1 gain

@@ -296,7 +296,69 @@ def smoke_pipeline(work: Path) -> None:
         saved = p[[f"prob_{c}" for c in ck["classes"]]].to_numpy()
         assert np.allclose(probs, saved, atol=1e-6)
     ok("selected checkpoints reload (weights_only) and reproduce saved dev probabilities")
+    energy_checks(rd, ov)
     print(f"Pipeline smoke test finished in {time.perf_counter() - t0:.1f}s")
+
+
+def energy_checks(rd: Path, ov: list[str]) -> None:
+    """Environmental-impact stage: formula, local path (no compute log) and cloud path (synthetic compute log)."""
+    import json
+
+    from crisismmd.energy.estimate import SCENARIOS, Estimator
+    from crisismmd.energy.report import run_energy
+
+    hw = {"cpu_w_per_core": [8, 10, 12], "n_cores": 4, "gpu_w": 70, "n_gpu": 1, "ram_gb": 16, "location": "x"}
+    est = Estimator({"hardware": {"h": hw}, "utilisation": {"train": {"gpu": [0.1, 0.3, 0.5], "cpu": [0.5, 0.5, 0.5]}},
+                     "locations": {"x": {"pue": [1.0, 1.2, 1.5], "carbon_g_per_kwh": [100, 400, 800]}},
+                     "ram_w_per_gb": 0.5})
+    c = SCENARIOS["central"]
+    watts = 10 * 4 * 0.5 + 70 * 0.3 + 16 * 0.5
+    assert abs(est.power_w("h", "train", c) - watts) < 1e-9
+    assert abs(est.kwh(7200, "h", "train", c) - 2 * watts * 1.2 / 1000) < 1e-12
+    assert abs(est.kg(7200, "h", "train", c) - 2 * watts * 1.2 / 1000 * 0.4) < 1e-12
+    assert est.kwh(3600, "h", "train", SCENARIOS["low"]) < est.kwh(3600, "h", "train", c) \
+        < est.kwh(3600, "h", "train", SCENARIOS["high"])
+
+    out = rd / "energy"
+    eov = [o for o in ov if o.startswith("paths.results_dir=")]
+    for cloud in (False, True):
+        if cloud:  # fake Modal log: every job took its runs' training time + 6 s; majority jobs 2 s
+            runs = read_table(rd / "runs.csv")
+            runs["train_time_s"] = pd.to_numeric(runs["train_time_s"])
+            jobs = [{"id": f"{t}__{m}", "model": m, "job_wall_s": float(g["train_time_s"].sum()) + (2.0 if m == "majority" else 6.0)}
+                    for (t, m), g in runs.groupby(["task", "model"])]
+            (rd / "compute_log.json").write_text(json.dumps({
+                "started_utc": "2026-01-01T00:00:00Z", "finished_utc": "2026-01-01T00:10:00Z",
+                "setup": {"prepare_s": 10.0, "download_s": 60.0}, "extract_wall_s": 100.0,
+                "extract": {"feature_meta": {"n_images": 10}}, "finalize": {"aggregate_s": 5.0}, "jobs": jobs}))
+        ind = run_energy(None, eov)
+        log_df = read_table(out / "experiment_log.csv")
+        num = lambda col: pd.to_numeric(log_df[col])  # noqa: E731
+        stages = read_table(out / "stage_summary.csv")
+        tot = float(stages.loc[stages["stage"] == "total", "kwh_central"].iloc[0])
+        assert abs(num("energy_kwh").sum() - tot) < 1e-12 and abs(ind["total_kwh"]["central"] - tot) < 1e-12
+        assert (num("energy_kwh_low") <= num("energy_kwh") + 1e-15).all()
+        assert (num("energy_kwh") <= num("energy_kwh_high") + 1e-15).all()
+        assert log_df["experiment_id"].is_unique and set(log_df["run_type"]) <= {"debug", "exploratory", "final", "failed"}
+        for f in ("energy_by_stage", "energy_by_family", "f1_vs_energy", "energy_by_model", "scaling", "sensitivity"):
+            assert (out / "figures" / f"{f}.png").exists(), f
+        scal = read_table(out / "scaling.csv")
+        k = pd.to_numeric(scal["kwh_central"]).to_numpy()
+        assert k[0] < k[1] < k[2], k
+        ab = log_df[log_df["part"].isin(["A", "B"])]
+        assert len(ab) == 29
+        if cloud:
+            over = pd.to_numeric(ab["overhead_s"])
+            maj = ab["model"] == "majority"
+            assert np.allclose(over[maj], 2.0) and np.allclose(over[~maj], 2.0), over  # 6 s split over 3 seeds
+            assert {"data_prep", "artefacts", "orchestration"} <= set(stages["stage"])
+            orch = log_df[log_df["experiment_id"].str.endswith("_orchestrator")]
+            assert abs(float(orch["runtime_s"].iloc[0]) - (600 - 60)) < 1e-9  # download time excluded
+        else:
+            assert np.allclose(pd.to_numeric(ab["overhead_s"]), 0.0)
+    (rd / "compute_log.json").unlink()
+    ok("energy: formula matches hand calculation; log/stage totals agree; low<=central<=high; "
+       "job overhead split; download excluded; scaling monotone; figures written")
 
 
 def test_smoke_pipeline():

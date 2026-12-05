@@ -15,6 +15,7 @@ covers what an agent needs in order to change things without breaking the markin
 | Eval + error analysis | 15 | Macro-F1 over all classes, seeds 0/1/2 mean ± std, confusion matrices from the median-validation seed, six fusion helps/fails examples (A), ≥ 4 errors and the common-vs-rare trade-off (B) | `crisismmd/eval/` | `results/` |
 | Reproducibility | 10 | README with exact commands, configs, seeds, hardware; a selected checkpoint per compulsory task | `README.md`, `run_all.py`, `modal_app.py` | `results/checkpoints/`, `results/compute_log.json` |
 | Communication | 5 | 8–10 min group video and each member's contribution | not in repo | |
+| Environmental impact | (report section) | Guidance doc (Description 2): per-run log, kWh/kgCO₂e by stage and model, performance-aware indicators, 10×/100× scaling, matplotlib graphs | `configs/energy.yaml`, `configs/energy_manual_runs.csv`, `crisismmd/energy/` | `results/energy/` |
 
 ## 2. Status (2026-12-01)
 
@@ -27,6 +28,7 @@ Still for the team (humans):
 - Write the analysis prose: six fusion helps/fails discussions (from `results/error_analysis/taskA_errors.md`), at least four Part B errors and the common-vs-rare trade-off (`taskB_errors.md`, `taskB_tradeoff.md`), Part C conclusions, and the published-baseline differences (`published_comparison.md`).
 - Record the 8–10 min video and the contribution statement.
 - Optionally regenerate `results/error_analysis/*.html` locally after `scripts/download_data.py`. The committed HTML links images at the Modal path `/vol/data/...`.
+- Environmental impact: add every past debug/failed/repeated run to `configs/energy_manual_runs.csv`, check the carbon-intensity assumption in `configs/energy.yaml`, re-run `python -m crisismmd energy`, then write the "Environmental Impact of Model Development" section (7.1–7.6) from `results/energy/energy_report.md`.
 - Check the AI-use declaration wording in `CITATIONS_AND_LICENSES.md` against the module policy on Moodle.
 
 ## 3. Commands
@@ -48,7 +50,7 @@ MODAL_PROFILE=<profile> modal run --detach modal_app.py::pipeline
 MODAL_PROFILE=<profile> modal volume get crisismmd-coursework /project/results ./results
 ```
 
-Single stages: `python -m crisismmd {prepare, extract-features, train, run-matrix, aggregate, figures, export-errors, check-outputs, run-partc, report-partc}`.
+Single stages: `python -m crisismmd {prepare, extract-features, train, run-matrix, aggregate, figures, export-errors, check-outputs, run-partc, report-partc, energy}`.
 Every command accepts `--profile <yaml>` and repeatable `--set key.sub=value`.
 
 ## 4. Rules the code enforces. Do not break them
@@ -70,8 +72,9 @@ These are marking criteria. Every change must keep them true, and the smoke test
    - Budgets are identical everywhere (Adam 1e-3, batch 64, ≤ 20 epochs, patience 3, grad clip 5).
 6. **Frozen image encoder**: ResNet18 IMAGENET1K_V1 in eval mode with `requires_grad_(False)`, using the weights' own transforms. Training reads only the cached 512-d features.
 7. **IDs are strings**: always read CSV/TSV with `dtype=str` (`crisismmd.io_utils.read_table` / `read_predictions`). 18–19-digit tweet IDs lose precision as floats.
-8. **No hard-coded hyperparameters in Python**: everything lives in `configs/*.yaml`. Each run saves its resolved config.
+8. **No hard-coded hyperparameters in Python**: everything lives in `configs/*.yaml`. Each run saves its resolved config. The same goes for energy assumptions (`configs/energy.yaml`).
 9. **Never commit data**: no images, TSVs, `data/`, `features/` or `outputs/`. Only `results/` (small CSV/JSON/PNG/MD plus the two selected checkpoints) is committed. The smoke test asserts there are no images under `results/`.
+10. **Never hide runs from the energy log**: failed and debug runs go in `configs/energy_manual_runs.csv` (the guidance penalises omitting them).
 
 ## 5. Repo map
 
@@ -86,6 +89,7 @@ crisismmd/features/        extract.py (frozen ResNet18), cache.py (cache formats
 crisismmd/models/          text_encoders.py (TextCNN, BiLSTM), components.py, classifier.py (MultimodalClassifier)
 crisismmd/training/        trainer.py (early stopping, test-once), losses.py (CE / weighted CE), baselines.py, matrix.py
 crisismmd/eval/            metrics, aggregate (median seed, selected checkpoint), tables, figures, errors
+crisismmd/energy/          environmental impact: estimate.py (per-run kWh/kgCO2e), report.py (tables, scaling), figures.py
 crisismmd/partc/           C1: masks.py, model.py (concat / GMU + indicators), train.py, report.py, figures.py
 configs/                   base.yaml, tasks/task{A,B,C}.yaml, experiments/<task>_<model>.yaml, profiles/
 tests/                     synthetic.py, test_smoke.py (A/B), test_partc_smoke.py (C)

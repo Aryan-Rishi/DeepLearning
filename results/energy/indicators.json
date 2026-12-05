@@ -1,0 +1,238 @@
+{
+  "total_kwh": {
+    "low": 0.011573612194444447,
+    "central": 0.026309956666666665,
+    "high": 0.06501585533333333
+  },
+  "total_kg": {
+    "low": 0.0011573612194444444,
+    "central": 0.009653141700000001,
+    "high": 0.04522903273333334
+  },
+  "run_counts": {
+    "final": 45,
+    "exploratory": 12,
+    "debug": 2
+  },
+  "epochs_completed": 500,
+  "runtime_min": 29.9,
+  "training_energy_kwh": 0.012331279499999999,
+  "wasted_compute_ratio": 0.0,
+  "exploratory_share": 0.2625335973178345,
+  "largest_stage": "data_prep",
+  "fixed_job_startup_s": 5.0,
+  "gaps": [],
+  "assumptions": {
+    "ram_w_per_gb": 0.3725,
+    "hardware": {
+      "modal_t4_train": {
+        "description": "Modal container: 1x NVIDIA Tesla T4 (16 GB), 4 CPU cores, 16 GB RAM (train_job)",
+        "gpu_w": 70,
+        "n_gpu": 1,
+        "cpu_w_per_core": [
+          8,
+          12,
+          15
+        ],
+        "n_cores": 4,
+        "ram_gb": 16,
+        "location": "modal"
+      },
+      "modal_t4_extract": {
+        "description": "Modal container: 1x NVIDIA Tesla T4, 8 CPU cores, 16 GB RAM (extract)",
+        "gpu_w": 70,
+        "n_gpu": 1,
+        "cpu_w_per_core": [
+          8,
+          12,
+          15
+        ],
+        "n_cores": 8,
+        "ram_gb": 16,
+        "location": "modal"
+      },
+      "modal_cpu8": {
+        "description": "Modal CPU container: 8 cores, 8 GB RAM (setup_data: image check in `prepare`)",
+        "gpu_w": 0,
+        "n_gpu": 0,
+        "cpu_w_per_core": [
+          8,
+          12,
+          15
+        ],
+        "n_cores": 8,
+        "ram_gb": 8,
+        "location": "modal"
+      },
+      "modal_cpu4": {
+        "description": "Modal CPU container: 4 cores, 16 GB RAM (finalize: aggregate, figures, reports)",
+        "gpu_w": 0,
+        "n_gpu": 0,
+        "cpu_w_per_core": [
+          8,
+          12,
+          15
+        ],
+        "n_cores": 4,
+        "ram_gb": 16,
+        "location": "modal"
+      },
+      "modal_orchestrator": {
+        "description": "Modal CPU container: 1 core, 1 GB RAM (pipeline orchestrator, mostly waiting)",
+        "gpu_w": 0,
+        "n_gpu": 0,
+        "cpu_w_per_core": [
+          8,
+          12,
+          15
+        ],
+        "n_cores": 1,
+        "ram_gb": 1,
+        "location": "modal"
+      },
+      "laptop": {
+        "description": "Development laptop: Intel Core i7-12650H (10 cores / 16 threads, 45 W base power), 16 GB RAM, CPU only",
+        "gpu_w": 0,
+        "n_gpu": 0,
+        "cpu_w_per_core": [
+          35,
+          45,
+          65
+        ],
+        "n_cores": 1,
+        "ram_gb": 16,
+        "location": "uk"
+      }
+    },
+    "utilisation": {
+      "train": {
+        "gpu": [
+          0.15,
+          0.3,
+          0.6
+        ],
+        "cpu": [
+          0.25,
+          0.5,
+          1.0
+        ]
+      },
+      "overhead": {
+        "gpu": [
+          0.1,
+          0.15,
+          0.3
+        ],
+        "cpu": [
+          0.25,
+          0.5,
+          1.0
+        ]
+      },
+      "extract": {
+        "gpu": [
+          0.2,
+          0.4,
+          0.7
+        ],
+        "cpu": [
+          0.5,
+          0.8,
+          1.0
+        ]
+      },
+      "cpu_job": {
+        "gpu": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cpu": [
+          0.25,
+          0.5,
+          1.0
+        ]
+      },
+      "orchestrator": {
+        "gpu": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cpu": [
+          0.02,
+          0.05,
+          0.2
+        ]
+      },
+      "laptop": {
+        "gpu": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "cpu": [
+          0.5,
+          0.8,
+          1.0
+        ]
+      }
+    },
+    "locations": {
+      "modal": {
+        "pue": [
+          1.1,
+          1.2,
+          1.6
+        ],
+        "carbon_g_per_kwh": [
+          100,
+          370,
+          700
+        ],
+        "carbon_basis": "annual average (assumed US grid; Modal region not recorded)",
+        "carbon_source": "assumption: US grid annual average ~370 gCO2e/kWh; range = low-carbon to coal-heavy regions"
+      },
+      "uk": {
+        "pue": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "carbon_g_per_kwh": [
+          100,
+          150,
+          250
+        ],
+        "carbon_basis": "annual average (UK grid)",
+        "carbon_source": "assumption: UK grid annual average ~150 gCO2e/kWh; check the NESO/Carbon Intensity API figure for your dates"
+      }
+    },
+    "measurement": {
+      "method": "estimated (engineering formula, guidance section 5.2); no direct power measurement",
+      "tracker": "none"
+    },
+    "exclusions": [
+      "Downloading the dataset (setup_data download step, 5.7 min): outside the boundary by the guidance",
+      "Embodied carbon of the laptop and of Modal's servers",
+      "Monitors, lighting, commuting",
+      "Ordinary report writing and video editing",
+      "Network transfer of data and results to and from Modal"
+    ],
+    "scaling": {
+      "factors": [
+        1,
+        10,
+        100
+      ],
+      "epochs_ratio": 1.0,
+      "runs_ratio": 1.0,
+      "search": {
+        "factor": 100,
+        "seeds": 3,
+        "configs": 10
+      },
+      "feature_bytes_per_value": 4
+    }
+  }
+}
