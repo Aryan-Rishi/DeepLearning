@@ -22,19 +22,25 @@ def plot_partc(main_numeric: pd.DataFrame, tuning: pd.DataFrame, conds: list[str
     x = np.arange(len(conds))
     w = 0.8 / max(len(models), 1)
     fig, ax = plt.subplots(figsize=(9, 3.8))
-    lo = 1.0
+    lo, hi = 1.0, 0.0
     for k, m in enumerate(models):
         r = main_numeric[main_numeric["model"] == m].iloc[0]
         means = np.array([r[f"{c}_mean"] for c in conds], dtype=float)
         stds = np.nan_to_num(np.array([r[f"{c}_std"] for c in conds], dtype=float))
         lo = min(lo, float(np.nanmin(means - stds)))
-        ax.bar(x - 0.4 + w * (k + 0.5), means, w * 0.92, yerr=stds, color=C1_COLOR.get(m, SERIES[k % len(SERIES)]),
-               label=C1_LABEL.get(m, m), error_kw={"ecolor": INK_2, "elinewidth": 1, "capsize": 2})
+        hi = max(hi, float(np.nanmax(means + stds)))
+        # points, not bars: the axis does not start at 0, and a truncated bar exaggerates differences
+        c = C1_COLOR.get(m, SERIES[k % len(SERIES)])
+        ax.errorbar(x - 0.4 + w * (k + 0.5), means, yerr=stds, fmt="o", ms=8, color=c, mec="white", mew=2,
+                    ecolor=c, elinewidth=1.5, capsize=3, label=C1_LABEL.get(m, m))
+    for b in x[:-1] + 0.5:
+        ax.axvline(b, color="#e5e5e5", lw=1)
     ax.set_xticks(x, [COND_LABEL.get(c, c) for c in conds], fontsize=8)
-    ax.set_ylim(max(0.0, lo - 0.05), 1.0)
+    ax.set_xlim(-0.5, len(conds) - 0.5)
+    ax.set_ylim(lo - 0.01, hi + 0.01)
     ax.set_ylabel("test macro-F1 (mean ± std)")
     ax.grid(axis="x", visible=False)
-    ax.legend(loc="lower left", ncol=2)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=8)
     ax.set_title("C1: macro-F1 under missing modalities (identical fixed masks)")
     _save(fig, out_dir / "macro_f1_by_condition.png")
 
@@ -50,5 +56,5 @@ def plot_partc(main_numeric: pd.DataFrame, tuning: pd.DataFrame, conds: list[str
     ax.set_xlabel("modality-dropout rate p")
     ax.set_ylabel("val score (mean over conditions)")
     ax.set_title("C1: tuning on validation conditions")
-    ax.legend(loc="best", fontsize=7)
+    ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.2), ncol=2, fontsize=7)
     _save(fig, out_dir / "tuning.png")
