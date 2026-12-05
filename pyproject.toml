@@ -1,0 +1,37 @@
+[project]
+name = "crisismmd-coursework"
+version = "0.1.0"
+description = "CrisisMMD multimodal (tweet text + image) disaster-tweet classification: Parts A, B and C1"
+readme = "README.md"
+requires-python = "==3.11.*"
+# Same pins as requirements.txt (which modal_app.py still installs from); keep the two in step.
+dependencies = [
+    "torch==2.10.0",
+    "torchvision==0.25.0",
+    "numpy==2.4.2",
+    "pandas==3.0.2",
+    "scikit-learn==1.7.1",
+    "matplotlib==3.10.8",
+    "PyYAML==6.0.3",
+    "pillow==11.1.0",
+    "tqdm==4.67.3",
+]
+
+[dependency-groups]
+# Optional: Hugging Face fallback in scripts/download_data.py   ->  uv sync --group data
+data = ["huggingface_hub>=0.30"]
+# Optional: cloud runs via modal_app.py                          ->  uv sync --group cloud
+cloud = ["modal"]
+
+[tool.uv]
+package = false   # scripts run from the repo root (python -m crisismmd ...); nothing to install
+
+# CPU-only torch wheels (the pipeline targets an 8 GB RAM CPU; a GPU is optional).
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu" }]
+torchvision = [{ index = "pytorch-cpu" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true

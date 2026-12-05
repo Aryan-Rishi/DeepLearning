@@ -32,7 +32,8 @@ Still for the team (humans):
 ## 3. Commands
 
 ```bash
-# environment: Python 3.11, then see README §1 (CPU torch wheels) and requirements.txt
+# environment: `uv sync` (pyproject.toml + uv.lock, CPU torch), then prefix commands with `uv run`.
+# Keep pyproject.toml and requirements.txt (used by modal_app.py) pinned to the same versions.
 python tests/test_smoke.py           # Parts A/B pipeline on synthetic data, ~30 s, MUST pass
 python tests/test_partc_smoke.py     # Part C on synthetic data, ~20 s, MUST pass
 

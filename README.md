@@ -23,6 +23,18 @@ Part C uses option **C1** (missing modalities): a 2×2 factorial of {concat, gat
 
 The pipeline was tested with **Python 3.11.14** on Windows 11 (CPU). Versions are pinned in `requirements.txt`.
 
+**With uv (recommended).** `pyproject.toml` and `uv.lock` pin the same versions as `requirements.txt`, and torch comes from the CPU wheel index:
+
+```bash
+uv sync                          # creates .venv/ with Python 3.11 and the locked dependencies
+uv sync --group data             # + huggingface_hub (download fallback)
+uv sync --group cloud            # + modal
+uv run python tests/test_smoke.py
+uv run python run_all.py         # prefix any command in this README with `uv run`
+```
+
+**With conda/pip.**
+
 ```bash
 conda create -n crisismmd python=3.11 -y
 conda activate crisismmd
