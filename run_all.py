@@ -6,7 +6,8 @@
 
 The stages run in this order: prepare, extract features (skipped if the cache already exists),
 train Task A, Task B and Part C, aggregate, figures, error exports, output check, Part C report and
-finally the energy accounting. Pass --skip-partc to leave Part C out.
+finally the environmental-impact analysis (`environment`), which is skipped for profile or
+results-dir overrides because it reads the committed results/. Pass --skip-partc to leave Part C out.
 """
 from __future__ import annotations
 
@@ -68,9 +69,12 @@ def main(argv=None) -> int:
     if partc:
         log.info("== Part C report")
         missing += report_partc(a.profile, overrides)
-    log.info("== environmental impact (energy / emissions estimates)")
-    from crisismmd.energy.report import run_energy
-    run_energy(a.profile, [o for o in overrides if o.startswith("paths.results_dir=")])
+    if any(o.startswith("paths.results_dir=") for o in overrides) or a.profile:
+        log.info("== environmental impact: skipped (it reads the committed results/, not a profile's output dir)")
+    else:
+        log.info("== environmental impact (energy / emissions estimates)")
+        from crisismmd.eval.environment import run_environment
+        run_environment()
     log.info("Finished in %.1f min", (time.perf_counter() - t0) / 60)
     return 1 if missing else 0
 

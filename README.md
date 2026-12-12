@@ -141,7 +141,7 @@ python run_all.py --profile configs/profiles/quick.yaml
 python run_all.py --skip-existing
 ```
 
-`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report → energy. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
+`run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report → environment (skipped for profile runs). It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
 
 On a laptop CPU we estimate about 1–1.5 h for Parts A + B and 2–3 h with Part C (not measured, see §9). On Modal it took 15.9 min: 6.2 min download + `prepare`, 6.0 min feature extraction, 2.4 min for all 51 training runs (19 parallel T4 jobs) and 1.3 min of reporting (§9, §13).
 
@@ -160,8 +160,7 @@ python -m crisismmd check-outputs                 # verifies every required file
 python -m crisismmd run-partc                     # Part C: 4 models (+ modality-dropout grid) x 3 seeds
 python -m crisismmd run-partc --models c1_gated_md --p 0.5 --seeds 0   # one Part C variant
 python -m crisismmd report-partc                  # Part C tables, deltas, factorial effects, figures
-python -m crisismmd energy                        # environmental impact: run log, kWh / kgCO2e, scaling, figures (§15)
-python -m crisismmd environment                   # energy / CO2e run log, tables, figures, report section (§15)
+python -m crisismmd environment                   # environmental impact: run log, kWh / kgCO2e, scaling, figures (§15)
 ```
 
 Every command accepts `--profile <yaml>`, `--set key.sub=value` (repeatable) and `--tasks taskA taskB`. On Windows PowerShell, use the same commands with `python`.
@@ -258,8 +257,7 @@ Part C adds **24 runs**: `c1_concat` and `c1_gated` × 3 seeds, plus `c1_concat_
 | `results/partC/` | Part C (C1): `main.*` (test macro-F1 per condition), `delta_vs_baseline.*`, `factorial_effects.*`, `tuning.*`, `selection.json`, `val_by_condition.*`, `gate_by_condition.*`, `masks.csv`, `runs.csv`, per-run `predictions/` and `curves/`, `figures/` |
 | `results/data_prep/` | `data_report.json` (expected / loaded / excluded / final counts), `exclusions_applied.txt`, feature-cache metadata, download provenance |
 | `results/compute_log.json` | Modal runs only: per-stage and per-job wall-clock, GPU type |
-| `results/energy/` | environmental impact (§15): `experiment_log.csv` (one row per run, every compulsory field), stage / family / model tables, marginal carbon cost, 10×/100× scaling, sensitivity, `energy_report.md`, `figures/` |
-| `results/environment/` | the second environmental-impact implementation (`python -m crisismmd environment`, §15): experiment log, stage / model tables, scaling, sensitivity, `environmental_impact.md`, `figures/` (used by `report/main.tex`) |
+| `results/environment/` | environmental impact (§15): `experiment_log.csv` (one row per run, every compulsory field), stage / model tables, 10×/100× scaling, sensitivity, `environmental_impact.md` (the report section), `figures/` |
 
 `outputs/runs/...` holds every run's checkpoint and `run.json` (git-ignored). Raw images are never copied: the HTML error pages link to your local image files by path.
 
@@ -467,50 +465,26 @@ The architectures and preprocessing differ (see `results/tables/published_compar
 
 ## 15. Environmental impact
 
-`python -m crisismmd energy` builds everything the Environmental Impact Reporting Guidance asks for, from the existing run records. It does not retrain anything and takes a few seconds.
+`python -m crisismmd environment` (about 1 s, no data needed) builds the analysis required by `CrisisMMD_Environmental_Impact_Reporting_Guidance_(Description_2).docx` from the committed run logs. It does not retrain anything. `python tests/test_environment.py` checks the accounting (C = E × I, stage totals equal run totals, boundary).
+
+**Outputs** (`results/environment/`)
+- `environmental_impact.md`: the report section "Environmental Impact of Model Development" (six subsections, about 790 words), plus Table 1 (by stage), Table 2 (by model), Table 3 (10× / 100× scenarios), Table 4 (by model family), Table 5 (controlled pairwise comparisons: does each extra component pay off?) and the guidance §10 checklist.
+- `experiment_log.csv`: one row per run (debug, exploratory, final, failed) with every compulsory field, from the first development run to the final artefacts. `energy_components.csv` splits each run's energy into GPU, CPU, RAM and PUE.
+- `stage_summary.csv`, `family_summary.csv`, `model_summary.csv`, `comparisons.csv`, `scaling_scenarios.csv`, `sensitivity.csv`, `summary.json`, and six Matplotlib figures in `figures/`.
 
 **Inputs**
 
 | File | What it supplies |
 |---|---|
-| `results/runs.csv` | training-loop time per run |
-| `results/partC/runs.csv` | the same for Part C runs |
+| `results/runs.csv`, `results/partC/runs.csv` | training-loop time per run |
 | `results/compute_log.json` | wall-clock of each Modal job and stage |
-| `configs/energy_manual_runs.csv` | runs that left no record in `results/`: debug runs, smoke tests, failed or repeated runs |
-| `configs/energy.yaml` | every assumption: power per device, utilisation, PUE, carbon intensity, run classification, comparisons, scaling |
+| `configs/environment.yaml` | every assumption (power, utilisation, PUE, carbon intensity, with sources) and `development_runs:`, the debug, failed and repeated runs reconstructed from timestamped session logs |
 
-**Method.** Nothing was metered, so energy is estimated with the guidance's backup formula, E = t × (P_cpu·u_cpu + P_gpu·u_gpu + P_ram) × PUE / 1000, and C = E × I.
-- Each uncertain input is a [low, central, high] triple. Results are reported as a central value with an outer low–high range, plus a one-at-a-time sensitivity table.
-- A Modal job's wall time minus its runs' training time counts as evaluation overhead, split evenly across the job's seeds.
+**Method.** Nothing was metered, so energy is an engineering estimate (guidance §5.2): E = t × (P_cpu·u_cpu + P_gpu·u_gpu + P_ram) × PUE / 1000 and C = E × I. Each assumption has central, low and high values; the low and high totals combine every low or every high at once, so they bound the estimate rather than give a confidence interval.
 
-**Run labels**
-- All Part A/B runs, and the selected Part C variants, are `final`.
-- Part C modality-dropout rates that were tuned on validation but not selected are `exploratory`.
-- Hand-entered rows carry their own label.
+Headline: 0.019 kWh (bound 0.008–0.044) and 6.9 gCO2e for 67 runs. Feature extraction is the largest stage (31%).
 
 **Before submitting**
-1. Add every debug, failed or repeated run you remember to `configs/energy_manual_runs.csv`: earlier Modal attempts, local quick-profile runs, smoke-test runs. Hiding failed runs is explicitly penalised.
-2. Check the carbon-intensity assumption in `configs/energy.yaml`. The Modal region was not recorded; the central value assumes a US-grid average.
-3. Re-run `python -m crisismmd energy`.
-
-The report section's prose (7.1–7.6) uses the numbers in `results/energy/energy_report.md` and the figures in `results/energy/figures/`.
-
-### Alternative implementation (`environment`)
-
-A second, self-contained take on the same deliverable also lives in the repo, under a separate namespace so the two
-do not collide. `python -m crisismmd environment` (about 1 s, no data needed) builds the environmental-impact analysis
-required by `CrisisMMD_Environmental_Impact_Reporting_Guidance_(Description_2).docx` from the committed run logs:
-
-- `results/environment/environmental_impact.md`: the report section "Environmental Impact of Model Development"
-  (six subsections, about 790 words), plus Table 1 (by stage), Table 2 (by model) and Table 3 (10x / 100x scenarios).
-- `results/environment/experiment_log.csv`: one row per run (debug, exploratory, final, failed) with every
-  compulsory field, from the first development run to the final artefacts.
-- `results/environment/figures/`: five Matplotlib figures.
-- `configs/environment.yaml`: every assumption (power, utilisation, PUE, carbon intensity, with sources) and the
-  development runs reconstructed from timestamped session logs. Energy is an engineering estimate (guidance §5.2),
-  because no power tracker ran.
-
-`python tests/test_environment.py` checks the accounting (C = E x I, stage totals equal run totals, boundary).
-Headline: 0.019 kWh (bound 0.008-0.044) and 6.9 gCO2e for 67 runs. Feature extraction is the largest stage (31%).
-
-The team should pick one of these two before submitting; see the commit history for context.
+1. Add any further debug, failed or repeated run to `development_runs:` in `configs/environment.yaml`. Hiding failed runs is explicitly penalised.
+2. Check the carbon-intensity assumption (the Modal region was not recorded; the central value is the US annual average) and the laptop entry.
+3. Re-run `python -m crisismmd environment`, then copy `results/environment/figures/fig*.png` into `report/figures/` as `env_fig*.png` and update the numbers in the report section.

@@ -18,7 +18,8 @@ Stages (the orchestrator `pipeline` itself runs in the cloud, so nothing depends
                         Each job writes only to /vol/jobs/<job>/ so parallel writers never touch the same file.
   4. finalize    (CPU)  merge jobs into /vol/project/{outputs,results}, then aggregate, tables, figures,
                         error analysis, output checks and the Part C report. Timings go to
-                        results/compute_log.json, and `energy` (results/energy/) runs last from them.
+                        results/compute_log.json. The environmental-impact analysis runs afterwards,
+                        locally, from the downloaded results: `python -m crisismmd environment`.
 
 GPU choice: T4. Every model here is small (0.8-1.1M trainable parameters, batch 64, cached image features), so
 step time is dominated by Python and kernel-launch overhead, not FLOPs: bigger GPUs (L4, A10G, A100, H100) cost
@@ -183,8 +184,6 @@ def finalize(timings: dict) -> dict:
     log = {**timings, "finalize": t, "jobs": jobs, "gpu_type": GPU,
            "finished_utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
     (res / "compute_log.json").write_text(json.dumps(log, indent=2))
-    # Environmental-impact estimates need the compute log, so they run last.
-    _run(["python", "-m", "crisismmd", "energy", "--set", f"paths.results_dir={project}/results"])
     (project / "PIPELINE_DONE").write_text(log["finished_utc"])
     volume.commit()
     return log

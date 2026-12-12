@@ -26,6 +26,9 @@ def main():
     C = E.add_energy(C, cfg)
     L = E.run_log(C, R, cfg)
     S = E.stage_table(C, L)
+    F = E.family_table(C, L, cfg)
+    M = E.model_table(C, L, cfg)
+    P = E.comparison_table(M, cfg)
     checks = []
 
     def ok(cond, msg):
@@ -48,6 +51,12 @@ def main():
        "27 learned A/B runs and 24 Part C runs are logged")
     ok(L.loc[L["run_type"] == "exploratory", "test_macro_f1"].isna().all(), "no test score is logged for tuning runs")
     ok((L.loc[L["run_type"] == "failed", "rerun_reason"].str.len() > 0).all(), "every failed run states its reason")
+    ok(np.isclose(F["energy_kwh"].sum(), tot) and np.isclose(F["share"].sum(), 1.0),
+       "model-family energies sum to the stage total (§7.3)")
+    ok(F["runs"].sum() == L["in_boundary"].sum(), "every in-boundary run belongs to exactly one family")
+    ok(len(P) == len(cfg["pairwise_comparisons"]) and P["verdict"].str.len().gt(0).all(),
+       "every configured pairwise comparison has a verdict (§4.4)")
+    ok(P["marginal_gco2e_per_f1_point"].dropna().gt(0).all(), "marginal cost is only reported when F1 gains at extra cost")
     for m in checks:
         print(f"  [ok] {m}")
     print(f"\nALL {len(checks)} ENVIRONMENT CHECKS PASSED")

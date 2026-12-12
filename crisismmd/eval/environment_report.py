@@ -42,6 +42,28 @@ def _g(kg: float) -> str:
 
 
 # Figures
+def fig_family(F: pd.DataFrame, path: Path):
+    """Energy by model family (guidance §7.3), with the low-high bound; pipeline groups are muted."""
+    _style()
+    T = F.iloc[::-1].reset_index(drop=True)
+    fig, ax = plt.subplots(figsize=(9, 0.55 * len(T) + 1.3))
+    y = np.arange(len(T))
+    wh, lo, hi = T["energy_kwh"] * 1000, T["energy_kwh_low"] * 1000, T["energy_kwh_high"] * 1000
+    shared = T["family"].str.startswith(("Shared pipeline", "Development"))
+    ax.barh(y, wh, color=[MUTED if v else SERIES[0] for v in shared], height=0.62, edgecolor="white", linewidth=0)
+    ax.errorbar(wh, y, xerr=[wh - lo, hi - wh], fmt="none", ecolor=INK_2, elinewidth=1, capsize=3)
+    for i, r in T.iterrows():
+        ax.text(hi.iloc[i] + 0.3, i, f"{r['energy_kwh'] * 1000:.1f} Wh  ·  {r['share']:.0%}", va="center", fontsize=8,
+                color=INK)
+    ax.set_yticks(y, [f.replace(" (data prep, feature extraction, reports, orchestration)", "") for f in T["family"]])
+    ax.set_xlim(0, hi.max() * 1.22)
+    ax.set_xlabel("Energy (Wh), central estimate with low-high bound")
+    ax.set_title("Energy by model family (grey = shared pipeline and development)", loc="left")
+    ax.grid(axis="y", visible=False)
+    fig.tight_layout()
+    _save(fig, path)
+
+
 def fig_stages(S: pd.DataFrame, path: Path):
     _style()
     T = S[S["key"] != "total"].copy()
@@ -209,7 +231,7 @@ def fig_sensitivity(T: pd.DataFrame, path: Path):
     _save(fig, path)
 
 
-def make_figures(C, L, S, M, X, T, meta, cfg, fig_dir: Path) -> list[Path]:
+def make_figures(C, L, S, M, X, T, meta, cfg, fig_dir: Path, F=None) -> list[Path]:
     fig_dir = Path(fig_dir)
     fig_dir.mkdir(parents=True, exist_ok=True)
     out = {"fig1_energy_by_stage.png": lambda p: fig_stages(S, p),
@@ -217,6 +239,8 @@ def make_figures(C, L, S, M, X, T, meta, cfg, fig_dir: Path) -> list[Path]:
            "fig3_performance_vs_energy.png": lambda p: fig_performance(M, p),
            "fig4_scaling.png": lambda p: fig_scaling(X, p),
            "fig5_sensitivity.png": lambda p: fig_sensitivity(T, p)}
+    if F is not None:
+        out["fig6_energy_by_family.png"] = lambda p: fig_family(F, p)
     for name, fn in out.items():
         fn(fig_dir / name)
     return [fig_dir / n for n in out]
@@ -254,7 +278,7 @@ def _indicators(C, L, M, X, cfg, meta) -> dict:
                 n_img_runs=len(img_runs))
 
 
-def make_report(C, L, S, M, X, T, meta, cfg, xinfo, out: Path) -> dict:
+def make_report(C, L, S, M, X, T, meta, cfg, xinfo, out: Path, F=None, P=None) -> dict:
     ind = _indicators(C, L, M, X, cfg, meta)
     inb = L[L["in_boundary"]]
     tot = S[S["key"] == "total"].iloc[0]
@@ -303,6 +327,37 @@ def make_report(C, L, S, M, X, T, meta, cfg, xinfo, out: Path) -> dict:
         "F1/kWh": m["f1_per_kwh"].map(lambda v: f"{v:,.0f}"),
         "Marginal (gCO₂e per F1 pt)": m["marginal_gco2e_per_f1_point"].map(lambda v: "–" if pd.isna(v) else f"{v:+.3f}"),
         "Interpretation": m["interpretation"]})
+    t4_md = t5_md = None
+    if F is not None:
+        t4_md = pd.DataFrame({
+            "Model family": F["family"], "Runs": F["runs"].astype(int),
+            "Runtime": F["runtime_s"].map(lambda v: f"{v / 60:.1f} min"),
+            "Energy (kWh)": [f"{e:.4f} ({lo:.4f}–{hi:.4f})" for e, lo, hi in
+                             zip(F["energy_kwh"], F["energy_kwh_low"], F["energy_kwh_high"])],
+            "Emissions (kgCO₂e)": F["emissions_kgco2e"].map(lambda v: f"{v:.5f}"),
+            "Share": F["share"].map(lambda v: f"{v:.0%}")})
+    if P is not None:
+        t5_md = pd.DataFrame({
+            "Part": P["part"], "Comparison": [f"{NICE.get(a, a)} vs {NICE.get(b, b)}" for a, b in zip(P["model"], P["baseline"])],
+            "Question": P["question"], "ΔF1 (pts)": P["delta_f1_pts"].map(lambda v: f"{v:+.2f}"),
+            "Seed noise (pts)": P["seed_noise_pts"].map(lambda v: f"{v:.2f}"),
+            "ΔEnergy": P["delta_energy_pct"].map(lambda v: f"{v:+.0f}%"),
+            "Marginal (gCO₂e per F1 pt)": P["marginal_gco2e_per_f1_point"].map(lambda v: "–" if pd.isna(v) else f"{v:.3f}"),
+            "Verdict": P["verdict"]})
+    n_fail = n_type.get("failed", 0)
+    checklist = "\n".join([
+        f"- [x] Unique experiment ID per run (`experiment_log.csv`, {len(L)} rows; unique: {L['experiment_id'].is_unique})",
+        f"- [x] Runs labelled debug / exploratory / final / failed ({', '.join(f'{k} {v}' for k, v in n_type.items())})",
+        "- [x] Consistent units (s, min, kWh, kgCO₂e, gCO₂e/kWh)",
+        "- [x] Hardware and method documented (Boundary and method; `configs/environment.yaml`)",
+        f"- [{'x' if n_fail else ' '}] Failed and debug runs logged, not hidden ({n_fail} failed, {n_type.get('debug', 0)} debug)",
+        "- [x] Totals by workflow stage (Table 1) and by model and model family (Tables 2 and 4)",
+        "- [x] Performance-aware indicators: F1/kWh, F1/kgCO₂e, marginal carbon cost (Tables 2 and 5)",
+        "- [x] 10× and 100× scenarios, fixed and data-dependent costs separated (Table 3)",
+        "- [x] Uncertainty and assumptions stated (low–high ranges, sensitivity, Figure 5)",
+        "- [x] At least two mitigation actions evaluated (section 6)",
+        "- [x] Experiment log in the reproducibility artefacts (`results/environment/experiment_log.csv`)",
+        "- [x] Matplotlib graphs (`results/environment/figures/`)"])
     t3_md = pd.DataFrame({
         "Scenario": X["scenario"], "Dataset": X["dataset"], "Runs": X["runs"],
         "Energy (kWh)": [f"{e:.3f} ({lo:.3f}–{hi:.3f})" for e, lo, hi in
@@ -425,6 +480,20 @@ marginal cost is relative to the baseline named under Interpretation)
 
 {df_to_markdown(t3_md)}
 
+**Table 4. Energy and emissions by model family** (inside the boundary; rows sum to the Table 1 total)
+
+{df_to_markdown(t4_md) if t4_md is not None else ""}
+
+**Table 5. Controlled pairwise comparisons** (full cost including the extraction share and tuning runs;
+marginal cost is only defined when the model gains macro-F1 at extra emissions; a gap smaller than the
+seed noise is treated as a tie)
+
+{df_to_markdown(t5_md) if t5_md is not None else ""}
+
+## Guidance checklist (section 10)
+
+{checklist}
+
 ## Figures
 
 - Figure 1: `figures/fig1_energy_by_stage.png`, energy by stage, and by hardware component
@@ -432,6 +501,7 @@ marginal cost is relative to the baseline named under Interpretation)
 - Figure 3: `figures/fig3_performance_vs_energy.png`, macro-F1 against energy per model
 - Figure 4: `figures/fig4_scaling.png`, 1×, 10× and 100× scenarios
 - Figure 5: `figures/fig5_sensitivity.png`, sensitivity of total emissions to each assumption
+- Figure 6: `figures/fig6_energy_by_family.png`, energy by model family
 
 ## Sources
 

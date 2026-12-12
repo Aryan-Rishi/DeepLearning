@@ -10,8 +10,7 @@
   python -m crisismmd check-outputs
   python -m crisismmd run-partc        [--models ...] [--p 0.25 0.5] [--seeds 0 1 2] [--skip-existing]
   python -m crisismmd report-partc     (Part C tables, deltas, factorial effects, figures)
-  python -m crisismmd energy           (environmental impact: run log, kWh/kgCO2e tables, scaling, figures)
-  python -m crisismmd environment      (energy / CO2e run log, tables, figures, report section)
+  python -m crisismmd environment      (environmental impact: run log, kWh/kgCO2e tables, scaling, figures, report section)
 
 Global options (before or after the subcommand): --profile PATH, --set key.sub=value (repeatable).
 """
@@ -115,11 +114,6 @@ def cmd_partc_report(a):
         sys.exit(1)
 
 
-def cmd_energy(a):
-    from crisismmd.energy.report import run_energy
-    run_energy(a.profile, a.set)
-
-
 def cmd_environment(a):
     from crisismmd.eval.environment import run_environment
     run_environment()
@@ -161,7 +155,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--skip-existing", action="store_true")
     s.set_defaults(fn=cmd_partc)
     sub.add_parser("report-partc", parents=[common]).set_defaults(fn=cmd_partc_report)
-    sub.add_parser("energy", parents=[common]).set_defaults(fn=cmd_energy)
     sub.add_parser("environment", parents=[common]).set_defaults(fn=cmd_environment)
     return p
 

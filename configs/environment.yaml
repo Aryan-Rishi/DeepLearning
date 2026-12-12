@@ -131,6 +131,39 @@ comparisons:
     c1_gated: c1_concat
     c1_gated_md: c1_concat
 
+# Model families for the by-family energy table (guidance §7.3). Keyed by model name (a modality-dropout rate
+# suffix _pNN is ignored); runs that belong to no model fall into the two pipeline groups below.
+families:
+  majority: "Majority baseline"
+  text_cnn: "Text-only"
+  text_bilstm: "Text-only"
+  image_mlp: "Image-only"
+  fusion_cnn: "Fusion (Parts A/B)"
+  fusion_bilstm: "Fusion (Parts A/B)"
+  fusion_cnn_wce: "Fusion + class-weighted CE (Part B)"
+  c1_concat: "Fusion, missing modalities (Part C)"
+  c1_concat_md: "Fusion, missing modalities (Part C)"
+  c1_gated: "Fusion, missing modalities (Part C)"
+  c1_gated_md: "Fusion, missing modalities (Part C)"
+  development: "Development and smoke tests"
+  pipeline: "Shared pipeline (data prep, feature extraction, reports, orchestration)"
+
+# Controlled pairwise comparisons for the marginal carbon cost (guidance §4.4), beyond the one baseline per model
+# above. Each answers a question; the verdict uses the same seed-noise rule as Table 2.
+pairwise_comparisons:
+  - {part: A, model: fusion_cnn,     baseline: text_cnn,    question: "Does adding the image branch pay off?"}
+  - {part: A, model: fusion_cnn,     baseline: image_mlp,   question: "Does adding the text branch pay off?"}
+  - {part: A, model: image_mlp,      baseline: text_cnn,    question: "Does the image alone beat the text alone?"}
+  - {part: A, model: text_bilstm,    baseline: text_cnn,    question: "BiLSTM vs TextCNN, text only"}
+  - {part: A, model: fusion_bilstm,  baseline: fusion_cnn,  question: "BiLSTM vs TextCNN inside fusion"}
+  - {part: B, model: fusion_cnn,     baseline: text_cnn,    question: "Does adding the image branch pay off?"}
+  - {part: B, model: fusion_cnn,     baseline: image_mlp,   question: "Does fusion pay off on five classes?"}
+  - {part: B, model: fusion_cnn_wce, baseline: fusion_cnn,  question: "Does class weighting pay off?"}
+  - {part: C, model: c1_concat_md,   baseline: c1_concat,   question: "Does modality dropout pay off?"}
+  - {part: C, model: c1_gated,       baseline: c1_concat,   question: "Does the gate alone pay off?"}
+  - {part: C, model: c1_gated_md,    baseline: c1_concat,   question: "Does the proposed model pay off?"}
+  - {part: C, model: c1_gated_md,    baseline: c1_concat_md, question: "Does the gate add anything to modality dropout?"}
+
 scaling:
   factors: [1, 10, 100]
   # Extra scenario for §6.4: a wider search at 100x data. K configurations x the same 3 seeds.

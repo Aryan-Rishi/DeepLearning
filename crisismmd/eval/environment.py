@@ -297,6 +297,18 @@ def stage_table(C: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
     return T
 
 
+def _verdict(dF: float, dE: float, noise: float, nm: str) -> str:
+    """Interpretation of a model against a baseline: dF macro-F1 points, dE extra emissions, seed noise (points)."""
+    if abs(dF) <= noise:
+        return (f"environmentally dominated by {nm}: costs more, {dF:+.1f} pts is within seed noise" if dE > 0
+                else f"cheaper than {nm} and on par ({dF:+.1f} pts, within seed noise)")
+    if dF > 0:
+        return (f"worth it vs {nm}: {dF:+.1f} pts (seed noise {noise:.1f})" if dE > 0
+                else f"dominates {nm}: cheaper and {dF:+.1f} pts better")
+    return (f"environmentally dominated by {nm}: costs more and {dF:+.1f} pts worse" if dE > 0
+            else f"cheaper than {nm} but {dF:+.1f} pts worse")
+
+
 def model_table(C: pd.DataFrame, L: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     """One row per model, summed over its three seeds.
 
@@ -346,18 +358,51 @@ def model_table(C: pd.DataFrame, L: pd.DataFrame, cfg: dict) -> pd.DataFrame:
         noise = math.sqrt((r["macro_f1_std"] ** 2 + b["macro_f1_std"] ** 2) / 2) * 100
         base_col.append(b["model"])
         mcc.append(dE * 1000 / dF if abs(dF) > 1e-9 else np.nan)   # gCO2e per macro-F1 point
-        nm = b["model"]
-        if abs(dF) <= noise:
-            interp.append(f"environmentally dominated by {nm}: costs more, {dF:+.1f} pts is within seed noise"
-                          if dE > 0 else f"cheaper than {nm} and on par ({dF:+.1f} pts, within seed noise)")
-        elif dF > 0:
-            interp.append(f"worth it vs {nm}: {dF:+.1f} pts (seed noise {noise:.1f})" if dE > 0 else
-                          f"dominates {nm}: cheaper and {dF:+.1f} pts better")
-        else:
-            interp.append(f"environmentally dominated by {nm}: costs more and {dF:+.1f} pts worse" if dE > 0 else
-                          f"cheaper than {nm} but {dF:+.1f} pts worse")
+        interp.append(_verdict(dF, dE, noise, b["model"]))
     M["baseline"], M["marginal_gco2e_per_f1_point"], M["interpretation"] = base_col, mcc, interp
     return M
+
+
+def family_table(C: pd.DataFrame, L: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Energy and emissions by model family inside the boundary (guidance §7.3). Runs that belong to no model
+    go to 'development' or the shared pipeline, so the rows sum to the stage-table total."""
+    fam = cfg["families"]
+    base = lambda m: m.split("_p")[0]  # noqa: E731  (drops a modality-dropout rate suffix)
+    model_of = L.set_index("experiment_id")["model"]
+    inb = C[C["stage"] != "download"].copy()
+    m = inb["run_id"].map(model_of)
+    label = [fam["development"] if (mm == "-" and st == "development") else
+             fam["pipeline"] if mm == "-" else fam[base(mm)] for mm, st in zip(m, inb["stage"])]
+    inb["family"] = label
+    tot = inb["kwh_central"].sum()
+    rows = []
+    for f, g in inb.groupby("family", sort=False):
+        rows.append(dict(family=f, runs=g["run_id"].nunique(), runtime_s=g["seconds"].sum(),
+                         energy_kwh=g["kwh_central"].sum(), energy_kwh_low=g["kwh_low"].sum(),
+                         energy_kwh_high=g["kwh_high"].sum(), emissions_kgco2e=g["kg_central"].sum(),
+                         emissions_kgco2e_low=g["kg_low"].sum(), emissions_kgco2e_high=g["kg_high"].sum(),
+                         share=g["kwh_central"].sum() / tot))
+    F = pd.DataFrame(rows).sort_values("energy_kwh", ascending=False, ignore_index=True)
+    return F
+
+
+def comparison_table(M: pd.DataFrame, cfg: dict) -> pd.DataFrame:
+    """Controlled pairwise comparisons (guidance §4.4): cost of each additional macro-F1 point, with the
+    same full-cost accounting and seed-noise rule as Table 2."""
+    key = lambda part, name: M[(M["part"] == part) & (M["model"].str.split("_p").str[0] == name)].iloc[0]  # noqa: E731
+    rows = []
+    for c in cfg["pairwise_comparisons"]:
+        a, b = key(c["part"], c["model"]), key(c["part"], c["baseline"])
+        dE = a["full_emissions_kgco2e"] - b["full_emissions_kgco2e"]
+        dF = (a["macro_f1"] - b["macro_f1"]) * 100
+        noise = math.sqrt((a["macro_f1_std"] ** 2 + b["macro_f1_std"] ** 2) / 2) * 100
+        rows.append(dict(part=c["part"], model=a["model"], baseline=b["model"], question=c["question"],
+                         delta_f1_pts=dF, seed_noise_pts=noise,
+                         delta_energy_pct=(a["full_energy_kwh"] / b["full_energy_kwh"] - 1) * 100,
+                         delta_emissions_g=dE * 1000,
+                         marginal_gco2e_per_f1_point=dE * 1000 / dF if dF > 1e-9 and dE > 0 else np.nan,
+                         verdict=_verdict(dF, dE, noise, b["model"])))
+    return pd.DataFrame(rows)
 
 
 def scaling_table(C: pd.DataFrame, cfg: dict, meta: dict) -> tuple[pd.DataFrame, dict]:
@@ -433,6 +478,8 @@ def run_environment() -> dict:
     M = model_table(C, L, cfg)
     X, xinfo = scaling_table(C, cfg, meta)
     T = sensitivity(C, cfg)
+    F = family_table(C, L, cfg)
+    P = comparison_table(M, cfg)
     write_csv(L, out / "experiment_log.csv")
     write_csv(C.drop(columns=["start"]).assign(start_utc=C["start"].map(lambda t: t.strftime("%H:%M:%S"))),
               out / "energy_components.csv")
@@ -440,9 +487,11 @@ def run_environment() -> dict:
     write_csv(M, out / "model_summary.csv")
     write_csv(X, out / "scaling_scenarios.csv")
     write_csv(T, out / "sensitivity.csv")
+    write_csv(F, out / "family_summary.csv")
+    write_csv(P, out / "comparisons.csv")
     from crisismmd.eval.environment_report import make_figures, make_report
-    figs = make_figures(C, L, S, M, X, T, meta, cfg, out / "figures")
-    summary = make_report(C, L, S, M, X, T, meta, cfg, xinfo, out)
+    figs = make_figures(C, L, S, M, X, T, meta, cfg, out / "figures", F=F)
+    summary = make_report(C, L, S, M, X, T, meta, cfg, xinfo, out, F=F, P=P)
     write_json(summary, out / "summary.json")
     log.info("Environmental impact: %.4f kWh, %.4f kgCO2e inside the boundary (%d runs); outputs in %s",
              summary["total_kwh"], summary["total_kg"], summary["n_runs"], out)
