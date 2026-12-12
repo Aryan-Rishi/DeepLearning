@@ -11,3 +11,5 @@ matplotlib==3.10.8
 PyYAML==6.0.3
 pillow==11.1.0
 tqdm==4.67.3
+# Optional: Hugging Face fallback in scripts/download_data.py (same as `uv sync --group data`)
+# huggingface_hub>=0.30

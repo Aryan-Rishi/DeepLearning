@@ -18,7 +18,7 @@ Part C uses option **C1** (missing modalities): a 2×2 factorial of {concat, gat
 
 ## 1. Environment
 
-The pipeline was tested with **Python 3.11.14** on Windows 11 (CPU). Versions are pinned in `requirements.txt`.
+The pipeline was tested with **Python 3.11.14** on Windows 11 (CPU). The reported results were produced on Modal with Python 3.11.12 and the same package pins (§9). Versions are pinned in `requirements.txt`.
 
 **With uv (recommended).** `pyproject.toml` and `uv.lock` pin the same versions as `requirements.txt`, and torch comes from the CPU wheel index:
 
@@ -131,7 +131,7 @@ If the cache already exists, extraction is skipped (`--force` rebuilds it). Run 
 ### Everything, in one command
 
 ```bash
-# Full run: seeds 0,1,2, up to 20 epochs, both tasks (~1–1.5 h on a laptop CPU, see the table below)
+# Full run: seeds 0,1,2, up to 20 epochs, Parts A, B and C (estimated 2–3 h on a laptop CPU, §9)
 python run_all.py
 
 # Quick CPU sanity run: seed 0 only, 3 epochs, writes to outputs_quick/ and results_quick/
@@ -143,7 +143,7 @@ python run_all.py --skip-existing
 
 `run_all.py` runs these stages in order: prepare → extract-features (skipped if the cache exists) → run-matrix taskA → run-matrix taskB → Part C runs → aggregate + tables → figures → export-errors → check-outputs → Part C report → energy. It exits non-zero if a required output is missing. Add `--skip-partc` to run Parts A and B only.
 
-On a laptop CPU the full run (A + B + C) takes roughly 2–3 h. On Modal it took 15.9 min: 6.2 min download + `prepare`, 6.0 min feature extraction, 2.4 min for all 51 training runs (19 parallel T4 jobs) and 1.3 min of reporting (§9, §13).
+On a laptop CPU we estimate about 1–1.5 h for Parts A + B and 2–3 h with Part C (not measured, see §9). On Modal it took 15.9 min: 6.2 min download + `prepare`, 6.0 min feature extraction, 2.4 min for all 51 training runs (19 parallel T4 jobs) and 1.3 min of reporting (§9, §13).
 
 ### Stage by stage
 
@@ -255,11 +255,11 @@ Part C adds **24 runs**: `c1_concat` and `c1_gated` × 3 seeds, plus `c1_concat_
 | `results/figures/*.png` | macro-F1 and accuracy bars per task; per-class F1, CE vs weighted CE |
 | `results/error_analysis/task{A,B}_errors.{md,html,csv}` | **A:** cases where fusion helps (fusion right, both unimodal wrong) and fails (fusion wrong, a unimodal model right). **B:** stratified misclassifications, cases fixed or broken by weighting, top confusions |
 | `results/checkpoints/{task}/` | selected `model_best.pt` (self-contained: state_dict, vocab, classes, standardiser, config), `vocab.json`, `config.yaml`, `selection.json` |
-
 | `results/partC/` | Part C (C1): `main.*` (test macro-F1 per condition), `delta_vs_baseline.*`, `factorial_effects.*`, `tuning.*`, `selection.json`, `val_by_condition.*`, `gate_by_condition.*`, `masks.csv`, `runs.csv`, per-run `predictions/` and `curves/`, `figures/` |
 | `results/data_prep/` | `data_report.json` (expected / loaded / excluded / final counts), `exclusions_applied.txt`, feature-cache metadata, download provenance |
 | `results/compute_log.json` | Modal runs only: per-stage and per-job wall-clock, GPU type |
 | `results/energy/` | environmental impact (§15): `experiment_log.csv` (one row per run, every compulsory field), stage / family / model tables, marginal carbon cost, 10×/100× scaling, sensitivity, `energy_report.md`, `figures/` |
+| `results/environment/` | the second environmental-impact implementation (`python -m crisismmd environment`, §15): experiment log, stage / model tables, scaling, sensitivity, `environmental_impact.md`, `figures/` (used by `report/main.tex`) |
 
 `outputs/runs/...` holds every run's checkpoint and `run.json` (git-ignored). Raw images are never copied: the HTML error pages link to your local image files by path.
 
@@ -271,6 +271,8 @@ Reload a selected model:
 from crisismmd.models.classifier import load_checkpoint
 model, ckpt = load_checkpoint("results/checkpoints/taskA/model_best.pt")   # ckpt["vocab"], ckpt["classes"], ckpt["standardizer"]
 ```
+
+The committed checkpoints come from the Modal run, so the `paths.*` entries in their `config.yaml` (and `source_run_dir` in `selection.json`) point at the Modal volume. `load_checkpoint` only uses the model settings from the config, so this does not affect loading.
 
 ## 9. Reproducibility
 
@@ -296,7 +298,7 @@ model, ckpt = load_checkpoint("results/checkpoints/taskA/model_best.pt")   # ckp
 | Training stage wall-clock (19 parallel jobs) | 2.4 min (slowest job 1.0 min) |
 | Full `modal_app.py::pipeline` wall-clock | 15.9 min (setup 6.2, extraction 6.0, training 2.4, report 1.3) |
 
-Rough expectations on a laptop CPU with cached features:
+Estimates for a laptop CPU with cached features (not measured; the numbers above are from the T4 run):
 
 | Item | Estimate |
 |---|---|
@@ -304,7 +306,8 @@ Rough expectations on a laptop CPU with cached features:
 | BiLSTM-based runs | ≈3–6 min each |
 | image_mlp | < 20 s |
 | Feature extraction | ≈6–15 min |
-| Full pipeline | ≈1–1.5 h |
+| Parts A + B | ≈1–1.5 h |
+| Parts A + B + C | ≈2–3 h |
 
 `train_time_s` for each run is recorded in `runs.csv`, and the extraction time is in `features/*.meta.json`.
 
