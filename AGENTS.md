@@ -14,6 +14,7 @@ covers what an agent needs in order to change things without breaking the markin
 | C | 15 | Option **C1** missing modalities: hypothesis, baseline, improved model, controlled ablation, 25%/50% missing image/text with fixed masks | `configs/tasks/taskC.yaml`, `configs/experiments/taskC_*.yaml`, `crisismmd/partc/` | `results/partC/` |
 | Eval + error analysis | 15 | Macro-F1 over all classes, seeds 0/1/2 mean ± std, confusion matrices from the median-validation seed, six fusion helps/fails examples (A), ≥ 4 errors and the common-vs-rare trade-off (B) | `crisismmd/eval/` | `results/` |
 | Reproducibility | 10 | README with exact commands, configs, seeds, hardware; a selected checkpoint per compulsory task | `README.md`, `run_all.py`, `modal_app.py` | `results/checkpoints/`, `results/compute_log.json` |
+| Environmental impact (Description 2) | in report | kWh / kgCO₂e run log, stage and model tables, 10×/100× scaling, Matplotlib figures, 500–800-word section | `configs/environment.yaml`, `crisismmd/eval/environment*.py` | `results/environment/` |
 | Communication | 5 | 8–10 min group video and each member's contribution | not in repo | |
 | Environmental impact | (report section) | Guidance doc (Description 2): per-run log, kWh/kgCO₂e by stage and model, performance-aware indicators, 10×/100× scaling, matplotlib graphs | `configs/energy.yaml`, `configs/energy_manual_runs.csv`, `crisismmd/energy/` | `results/energy/` |
 
@@ -38,6 +39,7 @@ Still for the team (humans):
 # Keep pyproject.toml and requirements.txt (used by modal_app.py) pinned to the same versions.
 python tests/test_smoke.py           # Parts A/B pipeline on synthetic data, ~30 s, MUST pass
 python tests/test_partc_smoke.py     # Part C on synthetic data, ~20 s, MUST pass
+python tests/test_environment.py     # environmental-impact accounting on the committed logs, ~2 s
 
 python scripts/download_data.py      # real data -> data/CrisisMMD_v2.0 (~1.9 GB)
 python run_all.py                    # full local run: A + B + C (2-3 h on a laptop CPU)
@@ -50,7 +52,7 @@ MODAL_PROFILE=<profile> modal run --detach modal_app.py::pipeline
 MODAL_PROFILE=<profile> modal volume get crisismmd-coursework /project/results ./results
 ```
 
-Single stages: `python -m crisismmd {prepare, extract-features, train, run-matrix, aggregate, figures, export-errors, check-outputs, run-partc, report-partc, energy}`.
+Single stages: `python -m crisismmd {prepare, extract-features, train, run-matrix, aggregate, figures, export-errors, check-outputs, run-partc, report-partc, energy, environment}`.
 Every command accepts `--profile <yaml>` and repeatable `--set key.sub=value`.
 
 ## 4. Rules the code enforces. Do not break them

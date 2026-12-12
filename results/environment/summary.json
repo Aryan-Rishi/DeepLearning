@@ -1,0 +1,48 @@
+{
+  "total_kwh": 0.019062802666666663,
+  "total_kwh_low": 0.008157203106111111,
+  "total_kwh_high": 0.04386447134,
+  "total_kg": 0.0069279074536666655,
+  "total_kg_low": 0.0008191428106111111,
+  "total_kg_high": 0.026106251929,
+  "n_runs": 67,
+  "run_types": {
+    "final": 46,
+    "exploratory": 13,
+    "debug": 5,
+    "failed": 3
+  },
+  "largest_stage": "Data preparation and feature extraction",
+  "wasted_failed": 0.1279512944884448,
+  "wasted_avoidable": 0.3237079969073453,
+  "epochs_run": 494,
+  "epochs_budget": 1020,
+  "es_saved_kwh": 0.007578057914736844,
+  "online_encoding_kwh": 1.7482508573947118,
+  "tune_share_partc": 0.5112012877022074,
+  "hardware_share": {
+    "gpu_kwh": 0.3389397186343545,
+    "cpu_kwh": 0.34011170002610797,
+    "ram_kwh": 0.15741749330272203,
+    "pue_kwh": 0.16353108803681562
+  },
+  "report_words": 784,
+  "scaling": {
+    "Measured": {
+      "kwh": 0.019062802666666667,
+      "kg": 0.0069279074536666655
+    },
+    "Medium scale": {
+      "kwh": 0.13688166133666665,
+      "kg": 0.05016198579805666
+    },
+    "Large scale": {
+      "kwh": 1.3150702480366665,
+      "kg": 0.4825027692419567
+    },
+    "Large scale + 5-config search": {
+      "kwh": 4.1675013885166665,
+      "kg": 1.5293449977981166
+    }
+  }
+}

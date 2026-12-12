@@ -164,6 +164,7 @@ python -m crisismmd run-partc                     # Part C: 4 models (+ modality
 python -m crisismmd run-partc --models c1_gated_md --p 0.5 --seeds 0   # one Part C variant
 python -m crisismmd report-partc                  # Part C tables, deltas, factorial effects, figures
 python -m crisismmd energy                        # environmental impact: run log, kWh / kgCO2e, scaling, figures (§15)
+python -m crisismmd environment                   # energy / CO2e run log, tables, figures, report section (§15)
 ```
 
 Every command accepts `--profile <yaml>`, `--set key.sub=value` (repeatable) and `--tasks taskA taskB`. On Windows PowerShell, use the same commands with `python`.
@@ -494,3 +495,23 @@ The architectures and preprocessing differ (see `results/tables/published_compar
 3. Re-run `python -m crisismmd energy`.
 
 The report section's prose (7.1–7.6) uses the numbers in `results/energy/energy_report.md` and the figures in `results/energy/figures/`.
+
+### Alternative implementation (`environment`)
+
+A second, self-contained take on the same deliverable also lives in the repo, under a separate namespace so the two
+do not collide. `python -m crisismmd environment` (about 1 s, no data needed) builds the environmental-impact analysis
+required by `CrisisMMD_Environmental_Impact_Reporting_Guidance_(Description_2).docx` from the committed run logs:
+
+- `results/environment/environmental_impact.md`: the report section "Environmental Impact of Model Development"
+  (six subsections, about 790 words), plus Table 1 (by stage), Table 2 (by model) and Table 3 (10x / 100x scenarios).
+- `results/environment/experiment_log.csv`: one row per run (debug, exploratory, final, failed) with every
+  compulsory field, from the first development run to the final artefacts.
+- `results/environment/figures/`: five Matplotlib figures.
+- `configs/environment.yaml`: every assumption (power, utilisation, PUE, carbon intensity, with sources) and the
+  development runs reconstructed from timestamped session logs. Energy is an engineering estimate (guidance §5.2),
+  because no power tracker ran.
+
+`python tests/test_environment.py` checks the accounting (C = E x I, stage totals equal run totals, boundary).
+Headline: 0.019 kWh (bound 0.008-0.044) and 6.9 gCO2e for 67 runs. Feature extraction is the largest stage (31%).
+
+The team should pick one of these two before submitting; see the commit history for context.

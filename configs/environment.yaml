@@ -1,0 +1,141 @@
+# Environmental-impact accounting (CrisisMMD_Environmental_Impact_Reporting_Guidance, Description 2).
+# Read by `python -m crisismmd environment`. Every assumption lives here, none in Python.
+#
+# Method: engineering estimate (guidance §5.2), because no power tracker ran during the experiments:
+#   E[kWh] = t[h] * (P_cpu_core * n_cores * u_cpu + P_gpu * n_gpu * u_gpu + P_ram_per_GB * GB) * PUE / 1000
+# Runtimes come from the logs: results/runs.csv and results/partC/runs.csv (train_time_s per run),
+# results/compute_log.json (per-stage and per-job wall-clock on Modal), and the development runs below,
+# reconstructed from the timestamped session transcripts of 2026-12-01.
+# Each assumption has a central value and a low/high value. The low and high totals combine every low
+# (or every high) value at once, so they bound the estimate rather than give a statistical interval.
+
+inputs:
+  runs_ab: results/runs.csv
+  runs_c: results/partC/runs.csv
+  compute_log: results/compute_log.json
+  out_dir: results/environment
+
+batch_size: 64            # every learned model (configs/base.yaml training.batch_size)
+
+hardware:
+  # Modal `cpu=` reserves physical cores (Modal docs, "Configuring CPU, memory, and disk").
+  # Server CPUs draw roughly 3.5-7.5 W per physical core at full load (e.g. 64-core EPYC at 225-280 W TDP;
+  # Green Algorithms' Xeon figures sit at the top of the range).
+  cpu_core_w: {central: 5.0, low: 3.5, high: 7.5}
+  gpu_w: {T4: 70.0}       # NVIDIA Tesla T4 board power (TDP), W
+  # Green Algorithms (Lannelongue et al. 2021) uses 0.3725 W per GB of memory reserved. Later wall-power
+  # measurements found it high, so the low case uses 0.1 W/GB.
+  ram_w_per_gb: {central: 0.3725, low: 0.1, high: 0.3725}
+  laptop:                 # MacBook Pro, Apple M5 (10 cores), 32 GB, used for local smoke tests only
+    name: "MacBook Pro (Apple M5, 10-core CPU, 32 GB)"
+    core_w: {central: 3.0, low: 1.5, high: 5.0}   # W per busy core-second (Apple-silicon P/E cores)
+    ram_gb: 2.0           # resident memory of the test processes, not the machine total
+
+facility:
+  # Modal runs on hyperscale clouds (AWS / GCP / OCI). Hyperscaler PUE is ~1.1-1.2; Uptime Institute's
+  # 2024 global average is 1.56. A laptop has no facility overhead.
+  pue_cloud: {central: 1.2, low: 1.1, high: 1.56}
+  pue_laptop: 1.0
+
+carbon_intensity_g_per_kwh:
+  # Modal does not report which region served each container. Central = US annual average (EIA FAQ 74:
+  # 0.81 lb CO2/kWh for 2023, i.e. 367 g/kWh); range = a low-carbon region to a gas/coal-heavy one.
+  cloud: {central: 367, low: 100, high: 600,
+          source: "EIA, US electricity generation 2023 annual average (0.81 lb/kWh); region unknown, range 100-600"}
+  # Laptop in London: UK government (DESNZ) 2025 conversion factor for grid electricity, generation only
+  # (0.177 kgCO2e/kWh), range from a low-carbon day to the factor with transmission losses added.
+  laptop: {central: 177, low: 120, high: 230,
+           source: "DESNZ 2025 GHG conversion factor, UK grid electricity (generation); annual average"}
+
+# Container resources exactly as declared in modal_app.py (@app.function(cpu=..., memory=..., gpu=...)).
+profiles:
+  modal_setup:        {where: cloud, cpu: 8, ram_gb: 8,  gpu: null, device: "Modal CPU container, 8 physical cores, 8 GB"}
+  modal_extract:      {where: cloud, cpu: 8, ram_gb: 16, gpu: T4,   device: "Modal, 1x NVIDIA T4 + 8 cores, 16 GB"}
+  modal_train:        {where: cloud, cpu: 4, ram_gb: 16, gpu: T4,   device: "Modal, 1x NVIDIA T4 + 4 cores, 16 GB"}
+  modal_finalize:     {where: cloud, cpu: 4, ram_gb: 16, gpu: null, device: "Modal CPU container, 4 cores, 16 GB"}
+  modal_orchestrator: {where: cloud, cpu: 1, ram_gb: 1,  gpu: null, device: "Modal CPU container, 1 core, 1 GB"}
+  modal_smoke:        {where: cloud, cpu: 4, ram_gb: 8,  gpu: null, device: "Modal CPU container, 4 cores, 8 GB"}
+  modal_speedtest:    {where: cloud, cpu: 1, ram_gb: 2,  gpu: null, device: "2 Modal CPU containers (assumed 1 core, 2 GB each)"}
+  laptop:             {where: laptop, device: "MacBook Pro, Apple M5 CPU (no GPU used)"}
+
+# Average utilisation over a container's whole wall-clock time (0-1). Low/high multiply these by the
+# factors below (capped at 1). The models are tiny (0.1-1.4 M trainable parameters, batch 64, cached
+# 512-d image features), so the T4 is mostly waiting on Python and data loading.
+utilisation:
+  download:     {cpu: 0.15, gpu: 0.0}
+  prepare:      {cpu: 0.8,  gpu: 0.0}    # decode-checks 12,708 JPEGs with 8 threads
+  extract:      {cpu: 0.4,  gpu: 0.35}   # limited by JPEG reads from the network volume (37 img/s)
+  train:        {cpu: 0.5,  gpu: 0.35}
+  job_overhead: {cpu: 0.3,  gpu: 0.10}   # container start, loading caches, one test pass, saving outputs
+  finalize:     {cpu: 0.5,  gpu: 0.0}
+  orchestrate:  {cpu: 0.05, gpu: 0.0}
+  smoke:        {cpu: 0.7,  gpu: 0.0}
+  speedtest:    {cpu: 0.2,  gpu: 0.0}
+  render:       {cpu: 0.5,  gpu: 0.0}
+utilisation_factor: {central: 1.0, low: 0.6, high: 1.6}
+
+# Development and support runs that left no run.json, reconstructed from the session transcripts
+# (tool-call timestamps, `time` output, Modal app start/stop times). cpu_s is measured user+sys CPU
+# time where `time` was used, otherwise estimated. All on 2026-12-01 (UTC).
+development_runs:
+  - {id: D01, start: "14:36:28", wall_s: 1,   profile: laptop, activity: smoke, cpu_s: 1,  run_type: failed,
+     part: "A/B", purpose: "Local smoke test (synthetic data)", status: failed,
+     note: "ModuleNotFoundError: crisismmd.data was never committed (.gitignore bug); fixed before any training"}
+  - {id: D02, start: "14:50:12", wall_s: 12.1, profile: laptop, activity: smoke, cpu_s: 33.4, run_type: debug,
+     part: "A/B", purpose: "Local smoke test, Parts A/B pipeline on 60 synthetic pairs (18 checks)", status: completed,
+     measured_cpu: true, examples: 60, epochs: 2}
+  - {id: D03, start: "14:54:27", wall_s: 11.9, profile: laptop, activity: smoke, cpu_s: 38.5, run_type: debug,
+     part: "C", purpose: "Local smoke test, Part C on synthetic data (6 checks)", status: completed,
+     measured_cpu: true, examples: 60, epochs: 2}
+  - {id: D04, start: "14:57:37", wall_s: 3.3, profile: laptop, activity: prepare, cpu_s: 3.0, run_type: debug,
+     part: "A/B", purpose: "prepare on the real splits without images (row counts, vocabulary check)", status: completed,
+     examples: 9601, epochs: 0}
+  - {id: D05, start: "14:59:25", wall_s: 199, profile: modal_smoke, activity: smoke, run_type: debug,
+     part: "A/B/C", purpose: "Both smoke tests inside the exact cloud image (Python 3.11, pandas 3)", status: completed,
+     examples: 60, epochs: 2}
+  - {id: D06, start: "15:01:56", wall_s: 643, profile: [modal_setup, modal_orchestrator], activity: download,
+     run_type: failed, part: "all", purpose: "Full pipeline, attempt 1", status: interrupted,
+     note: "Stopped by us after 10.7 min: the Internet Archive throttled the single-stream image download to 0.6 MB/s (est. 50 min). Replaced by a parallel byte-range download."}
+  - {id: D07, start: "15:04:10", wall_s: 22.7, profile: laptop, activity: smoke, cpu_s: 72.0, run_type: debug,
+     part: "A/B/C", purpose: "Both smoke tests again with --keep, to test the results page on synthetic outputs",
+     status: completed, rerun: "planned: keep artefacts for page testing", examples: 60, epochs: 2}
+  - {id: D08, start: "15:10:36", wall_s: 92, profile: modal_speedtest, activity: speedtest, containers: 2,
+     run_type: exploratory, part: "all", purpose: "Download speed test: Internet Archive byte ranges vs Hugging Face",
+     status: completed}
+  - {id: D09, start: "15:13:19", wall_s: 81, profile: [modal_setup, modal_orchestrator], activity: download,
+     run_type: failed, part: "all", purpose: "Full pipeline, attempt 2 (32 parallel ranges)", status: failed,
+     note: "Archive refused 32 parallel connections (Errno 111); relaunched with 12"}
+  - {id: L01, start: "15:07:42", wall_s: 120, profile: laptop, activity: render, cpu_s: 240, run_type: final,
+     part: "all", purpose: "Headless-browser render checks of the results page (synthetic, then real data)",
+     status: completed, stage: artefacts}
+
+# Final pipeline run (modal_app.py::pipeline, 2026-12-01 15:14:53-15:30:45 UTC). Its orchestrator
+# container stays up for the whole run; the finalize container's wall time is the gap between the end
+# of training and the finish timestamp.
+final_run:
+  start: "15:14:53"
+
+# Model comparisons for the marginal carbon cost (guidance §4.4): model -> baseline it adds to.
+comparisons:
+  taskA:
+    fusion_cnn: text_cnn
+    fusion_bilstm: fusion_cnn
+    text_bilstm: text_cnn
+    image_mlp: text_cnn
+  taskB:
+    fusion_cnn: text_cnn
+    fusion_cnn_wce: fusion_cnn
+    image_mlp: text_cnn
+  taskC:
+    c1_concat_md: c1_concat
+    c1_gated: c1_concat
+    c1_gated_md: c1_concat
+
+scaling:
+  factors: [1, 10, 100]
+  # Extra scenario for §6.4: a wider search at 100x data. K configurations x the same 3 seeds.
+  search_configs: 5
+  # Completed epochs per run at larger N: held at the measured mean (early stopping, patience 3).
+  epochs_ratio: {central: 1.0, low: 0.5, high: 1.5}
+  feature_bytes_per_image: 2048     # 512 float32
+  images_current: 12708
