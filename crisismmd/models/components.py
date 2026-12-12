@@ -1,4 +1,4 @@
-"""Image branch and classifier head (shared, identical across text encoders)."""
+"""Image branch and MLP head, shared unchanged by every text encoder."""
 from __future__ import annotations
 
 from functools import lru_cache
@@ -8,9 +8,9 @@ from torch import nn
 
 
 class ImageBranch(nn.Module):
-    """Cached, train-standardised 512-d frozen-ResNet18 features -> identity (no trainable params).
+    """Pass-through for the cached ResNet18 features (no trainable weights).
 
-    Kept as a module so Part C (modality masking / gating) can hook in here.
+    It's a module rather than a bare tensor so Part C can mask or gate the image path here.
     """
 
     def __init__(self, feature_dim: int):
@@ -22,7 +22,7 @@ class ImageBranch(nn.Module):
 
 
 class MLPHead(nn.Module):
-    """Dropout -> Linear(in, hidden) -> ReLU -> Dropout -> Linear(hidden, C)."""
+    """Small MLP classifier: dropout, one hidden ReLU layer, dropout, output layer."""
 
     def __init__(self, in_dim: int, hidden_dim: int, n_classes: int, dropout: float):
         super().__init__()
@@ -35,7 +35,7 @@ class MLPHead(nn.Module):
 
 @lru_cache(maxsize=1)
 def frozen_resnet18_params() -> int:
-    """Parameters of the frozen image encoder (ResNet18 without fc); reported, never trained."""
+    """Size of the frozen ResNet18 (without fc). We report it but never train it."""
     from torchvision.models import resnet18
     m = resnet18(weights=None)
     m.fc = nn.Identity()

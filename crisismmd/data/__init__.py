@@ -1,1 +1,1 @@
-"""Data preparation (TSVs, exclusions, manifests), tokenizer, vocabulary and in-memory datasets."""
+"""Data preparation, tokeniser, vocabulary and in-memory datasets."""

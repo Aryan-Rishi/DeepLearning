@@ -1,6 +1,6 @@
 """`python -m crisismmd energy`: experiment log, report tables, scaling and sensitivity (guidance sections 3-8).
 
-Writes to ``results/energy/``:
+Writes to `results/energy/`:
   experiment_log.csv         one row per run, every compulsory field of guidance section 3
   segments.csv               the time segments behind the log (stage, phase, hardware, scaling class)
   stage_summary.{csv,md}     Table 1: impact by workflow stage
@@ -43,7 +43,7 @@ def _sum(df: pd.DataFrame) -> dict:
     return {k: float(df[k].sum()) for k in df.columns if k.startswith(("kwh_", "kg_"))} | {"seconds": float(df["seconds"].sum())}
 
 
-# ----------------------------------------------------------------------------- tables
+# Tables
 def experiment_log(seg: pd.DataFrame, meta: pd.DataFrame, est: Estimator, ecfg: dict) -> pd.DataFrame:
     e = seg.groupby("experiment_id")[[c for c in seg.columns if c.startswith(("kwh_", "kg_"))] + ["seconds"]].sum()
     hw = seg.groupby("experiment_id")["hardware"].first()
@@ -183,7 +183,7 @@ def comparisons(models: pd.DataFrame, ecfg: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ----------------------------------------------------------------------------- scaling and sensitivity
+# Scaling and sensitivity
 def scaling(seg: pd.DataFrame, ecfg: dict, n_runs: int, n_seeds: int, rd: Path, ctx: dict) -> pd.DataFrame:
     sc = ecfg["scaling"]
     h, r = float(sc["epochs_ratio"]), float(sc["runs_ratio"])
@@ -246,7 +246,7 @@ def sensitivity(seg: pd.DataFrame, est: Estimator) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ----------------------------------------------------------------------------- markdown
+# Markdown
 def _md_stage(df: pd.DataFrame) -> str:
     t = pd.DataFrame({
         "Stage": df["label"], "Runs": df["runs"], "Runtime (min)": df["runtime_min"].map(lambda v: f"{v:.1f}"),
@@ -405,7 +405,7 @@ def make_report(ecfg: dict, seg: pd.DataFrame, log_df: pd.DataFrame, stages: pd.
     return "\n".join(lines)
 
 
-# ----------------------------------------------------------------------------- driver
+# Driver
 def run_energy(profile=None, overrides=None) -> dict:
     from crisismmd.energy.figures import make_energy_figures
 

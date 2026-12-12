@@ -1,11 +1,9 @@
-"""Part C (C1) aggregation: tuning on validation, per-condition tables, seed-paired deltas, factorial
-effects, gate statistics and figures. Outputs go to ``results/partC/``.
+"""Part C tables and figures, written to results/partC/.
 
-Order (no test data in any choice):
-  1. tuning.csv + selection.json from validation scores only: for each modality-dropout model, the
-     rate p with the highest mean (over seeds) validation score (mean dev macro-F1 over conditions);
-     ties -> smaller p. ``select_rates`` refuses test columns.
-  2. Only then test metrics are tabulated for the selected variants.
+The modality-dropout rate is chosen first, from validation scores only (best mean dev macro-F1 over
+the five conditions; a tie goes to the smaller rate), and `select_rates` refuses any test column.
+Only after that are test metrics read, to build the per-condition table, the seed-paired differences
+from the baseline, the 2x2 factorial effects and the gate statistics.
 """
 from __future__ import annotations
 
@@ -70,7 +68,7 @@ def aggregate_partc(cfg: dict) -> dict:
     baseline, proposed = cfg["partc"]["baseline"], cfg["partc"]["proposed"]
     recs = load_records(cfg)
 
-    # ---- 1. validation-only selection of the modality-dropout rate
+    # 1. validation-only selection of the modality-dropout rate
     val = pd.DataFrame([{k: r[k] for k in ("model", "variant", "modality_dropout", "seed", "val_score")} for r in recs])
     tuning, chosen = select_rates(val)
     write_csv(tuning, rd / "tuning.csv")
@@ -82,7 +80,7 @@ def aggregate_partc(cfg: dict) -> dict:
                  "selected": chosen, "baseline": baseline, "proposed": proposed}
     write_json(selection, rd / "selection.json")
 
-    # ---- 2. runs.csv (all variants) — test metrics loaded only now
+    # 2. runs.csv (all variants) — test metrics loaded only now
     flat = [{k: (json.dumps(v) if isinstance(v, (list, dict)) else v) for k, v in r.items()} for r in recs]
     runs = pd.DataFrame(flat)
     lead = ["task", "model", "variant", "fusion", "modality_dropout", "seed", "val_score", "selected_epoch",
@@ -96,7 +94,7 @@ def aggregate_partc(cfg: dict) -> dict:
     sel_variants = {m: chosen[m]["variant"] for m in order if m in chosen}
     sel = runs[runs["variant"].isin(sel_variants.values())]
 
-    # ---- 3. main table (test macro-F1 per condition, mean ± std over seeds)
+    # 3. main table (test macro-F1 per condition, mean ± std over seeds)
     main_rows, main_num = [], []
     for m in order:
         g = sel[sel["model"] == m]
@@ -124,7 +122,7 @@ def aggregate_partc(cfg: dict) -> dict:
     write_csv(main, rd / "main.csv")
     write_text(f"# Part C (C1): test macro-F1 by condition\n\n{note}\n\n" + df_to_markdown(main), rd / "main.md")
 
-    # ---- 4. seed-paired deltas vs the baseline
+    # 4. seed-paired deltas vs the baseline
     base = sel[sel["model"] == baseline].set_index("seed")
     drows = []
     for m in order:
@@ -146,7 +144,7 @@ def aggregate_partc(cfg: dict) -> dict:
                f"of (model − baseline) for the same seed. '_wins' columns in the CSV count seeds where the model is "
                f"better.\n\n" + df_to_markdown(show), rd / "delta_vs_baseline.md")
 
-    # ---- 5. 2x2 factorial effects (fusion x modality dropout), seed-paired
+    # 5. 2x2 factorial effects (fusion x modality dropout), seed-paired
     cell = {(r.fusion, r.modality_dropout > 0): r.model for r in sel.drop_duplicates("model").itertuples()}
     frows = []
     if len(cell) == 4:
@@ -171,7 +169,7 @@ def aggregate_partc(cfg: dict) -> dict:
                "interaction = (gated − concat | MD) − (gated − concat | no MD).\n\n" + df_to_markdown(fact),
                rd / "factorial_effects.md")
 
-    # ---- 6. validation per condition (transparency) and gate statistics
+    # 6. validation per condition (transparency) and gate statistics
     vrows, grows = [], []
     for m in order:
         g = sel[sel["model"] == m]

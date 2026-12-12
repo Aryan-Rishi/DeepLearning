@@ -1,12 +1,9 @@
-"""YAML configuration loading.
+"""Load the YAML configs.
 
-Rules:
-* A config file may list parent files under ``defaults:`` (paths relative to that file). Parents
-  are merged first, then the file itself (deep merge, child wins).
-* An optional *profile* YAML (e.g. ``configs/profiles/quick.yaml``) is merged on top.
-* ``--set a.b.c=value`` overrides are applied last; values are parsed as YAML scalars.
-* ``paths.*`` values may contain ``{data_root}``-style placeholders referring to other ``paths``
-  keys. Relative paths are resolved against the project root, so commands work from any cwd.
+Merge order: parents listed under `defaults:` (deep merge, child wins), then the file itself, then an
+optional profile such as `configs/profiles/quick.yaml`, then `--set a.b=value` overrides. Path values
+can refer to each other (`{data_root}`) and relative paths resolve against the repo root, so the
+commands work from any directory.
 """
 from __future__ import annotations
 

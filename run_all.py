@@ -4,10 +4,9 @@
   python run_all.py --profile configs/profiles/quick.yaml  # quick CPU sanity run
   python run_all.py --feature-cache path/to/provided.npz   # use a teaching-team feature cache
 
-Stages: prepare -> extract-features (skipped if the cache exists) -> run-matrix taskA -> run-matrix taskB
-        -> Part C (C1) runs -> aggregate (+tables) -> figures -> export-errors -> check-outputs -> Part C report
-        -> energy (environmental-impact log, tables, figures)
-        (--skip-partc leaves Part C out)
+The stages run in this order: prepare, extract features (skipped if the cache already exists),
+train Task A, Task B and Part C, aggregate, figures, error exports, output check, Part C report and
+finally the energy accounting. Pass --skip-partc to leave Part C out.
 """
 from __future__ import annotations
 

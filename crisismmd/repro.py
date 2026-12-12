@@ -8,7 +8,7 @@ import sys
 
 import numpy as np
 
-# Must be set before CUDA/cuBLAS initialises to make cuBLAS GEMMs deterministic.
+# cuBLAS only gives deterministic matmuls if this is set before CUDA starts.
 os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
 
 import torch  # noqa: E402
@@ -23,7 +23,7 @@ def seed_everything(seed: int, deterministic: bool = True) -> None:
     if deterministic:
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
-        # warn_only: a few CUDA kernels (e.g. embedding backward) have no deterministic variant.
+        # warn_only because a few CUDA kernels (embedding backward) have no deterministic version.
         torch.use_deterministic_algorithms(True, warn_only=True)
 
 

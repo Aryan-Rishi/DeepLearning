@@ -1,5 +1,5 @@
 # Shared defaults for every experiment. Task files and experiment files override these.
-# Every number used by the pipeline lives in a YAML file. None are hard-coded in Python.
+# All hyperparameters live here or in the task/experiment files, so each run's saved config fully describes it.
 
 seeds: [0, 1, 2]
 device: auto            # auto | cpu | cuda

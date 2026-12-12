@@ -1,13 +1,10 @@
-"""Aggregate run.json files into the deliverable result tables.
+"""Collect the run.json files into runs.csv, summary tables and the selected checkpoints.
 
-Order matters (no test data in any selection):
-1. ``select_median_seeds`` sees ONLY (task, model, seed, val_macro_f1) and refuses test columns.
-   Median rule: sort seeds by (val_macro_f1, seed) ascending and take element (n-1)//2.
-   The selected model per task = highest mean val macro-F1 among learned models, at its median seed.
-   Written to results/selection.json BEFORE any test metric is loaded.
-2. runs.csv (one row per task/model/seed, including test metrics).
-3. summary.csv / summary.json (mean ± std over seeds, sample std ddof=1).
-4. Copy the selected checkpoint + vocab + config to results/checkpoints/{task}/.
+The order matters. Seed and model selection happens first and only ever sees validation scores:
+the median seed (seeds sorted by val macro-F1, element (n-1)//2) picks the run for confusion matrices
+and error analysis, and the model with the best mean val macro-F1 becomes the selected checkpoint.
+That choice is written to selection.json before any test metric is read. Summaries use the sample
+standard deviation over seeds.
 """
 from __future__ import annotations
 
@@ -51,7 +48,7 @@ def load_val_only(paths: list[Path], task_models: dict[str, list[str]]) -> pd.Da
 
 
 def select_median_seeds(df_val: pd.DataFrame) -> dict:
-    """Median-validation seed per (task, model) from validation scores ONLY."""
+    """Pick the median-validation seed for each (task, model). Raises if given any test column."""
     leaked = [c for c in df_val.columns if c.startswith("test")]
     if leaked:
         raise AssertionError(f"select_median_seeds must not see test metrics: {leaked}")
@@ -154,7 +151,7 @@ def copy_selected_checkpoints(selection: dict, outputs_dir: Path, results_dir: P
 
 
 def aggregate(task_cfgs: dict[str, dict]) -> dict:
-    """task_cfgs: {task_name: resolved task config}. Returns selection dict."""
+    """Aggregate every task in `task_cfgs` ({task name: resolved config}) and return the selection."""
     any_cfg = next(iter(task_cfgs.values()))
     outputs_dir = Path(any_cfg["paths"]["outputs_dir"])
     results_dir = Path(any_cfg["paths"]["results_dir"])
@@ -163,7 +160,7 @@ def aggregate(task_cfgs: dict[str, dict]) -> dict:
     if not paths:
         raise FileNotFoundError(f"No run.json under {outputs_dir}/runs")
 
-    # ---- 1. validation-only selection
+    # 1. Selection from validation scores only.
     df_val = load_val_only(paths, task_models)
     median = select_median_seeds(df_val[VAL_ONLY_COLS])
     best = select_best_models(df_val[VAL_ONLY_COLS], median)
@@ -176,7 +173,7 @@ def aggregate(task_cfgs: dict[str, dict]) -> dict:
     write_json(selection, results_dir / "selection.json")
     log.info("Wrote selection.json (validation scores only)")
 
-    # ---- 2. runs.csv (test metrics loaded only now)
+    # 2. Test metrics are loaded only from here on.
     runs = build_runs_frame(paths, task_models)
     for task, g in runs.groupby("task"):
         hashes = set(g["data_hash"])
@@ -187,12 +184,12 @@ def aggregate(task_cfgs: dict[str, dict]) -> dict:
         log.warning("Missing runs for %s", missing)
     write_csv(runs, results_dir / "runs.csv")
 
-    # ---- 3. summary
+    # 3. Mean and std over seeds.
     summary = build_summary(runs)
     write_csv(summary, results_dir / "summary.csv")
     write_json(summary_to_json(summary), results_dir / "summary.json")
 
-    # ---- 4. selected checkpoints
+    # 4. Copy the selected checkpoints into results/.
     copy_selected_checkpoints(selection, outputs_dir, results_dir)
     log.info("Aggregated %d runs -> %s", len(runs), results_dir)
     return selection

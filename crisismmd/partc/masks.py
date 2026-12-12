@@ -1,9 +1,9 @@
-"""Fixed, shared missing-modality masks for the dev and test evaluation conditions.
+"""Fixed missing-modality masks for the dev and test conditions.
 
-For each split (dev, test) and modality (text, image) one permutation of the rows is drawn from
-``partc.mask_seed``; the first round(r * N) rows of that permutation are "missing at rate r".
-So masks are identical for every model and seed, and nested (25% missing is a subset of 50%).
-Text and image masks are drawn independently; each condition removes only one modality.
+The brief asks for identical masks for every model. For each split and modality we draw one
+permutation from `partc.mask_seed` and mark the first r*N rows as missing at rate r. The masks
+therefore don't depend on the model seed, and the 25% set is a subset of the 50% set, so results at the
+two rates are directly comparable. Each condition removes only one modality.
 """
 from __future__ import annotations
 
@@ -47,7 +47,7 @@ def mask_hash(masks: pd.DataFrame) -> str:
 
 
 def availability(masks: pd.DataFrame, data, split: str, condition: dict) -> np.ndarray:
-    """N x 2 float32 array [text_available, image_available] aligned with data.splits[split]."""
+    """Return [text_available, image_available] per row, after checking the rows line up with the masks."""
     m = masks[masks["split"] == split]
     f = data.splits[split].frame
     if not (np.array_equal(m["row_idx"].to_numpy(dtype=np.int64), f["row_idx"].astype(int).to_numpy())

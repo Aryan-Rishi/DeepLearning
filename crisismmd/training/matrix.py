@@ -1,4 +1,4 @@
-"""Run every (model, seed) of a task's experiment matrix with one shared TaskData."""
+"""Run every model and seed for a task, sharing one TaskData so all runs see identical data."""
 from __future__ import annotations
 
 import logging

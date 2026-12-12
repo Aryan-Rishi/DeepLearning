@@ -38,7 +38,7 @@ def _write(df: pd.DataFrame, path_stem: Path, title: str, notes: str = "", md_df
     write_text(md, path_stem.with_suffix(".md"))
 
 
-# ----------------------------------------------------------------------------- main tables
+# Main tables
 def main_table(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     task = cfg["task"]["name"]
     r = runs[runs["task"] == task]
@@ -80,7 +80,7 @@ def per_class_table(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def focus_class_table(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Raw k/n correct next to F1 for a tiny class, per seed and as a mean."""
+    """Report k/n correct next to F1 for a very small class (the brief asks for both)."""
     task, c = cfg["task"]["name"], cfg["report"]["focus_class"]
     r = runs[runs["task"] == task]
     rows = []
@@ -102,7 +102,7 @@ def focus_class_table(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
 
 
 def tradeoff_table(runs: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """Per-class F1 of plain CE (a) vs the imbalance intervention (b), common vs rare classes."""
+    """Compare per-class F1 of plain CE (a) and the imbalance intervention (b) for common and rare classes."""
     task = cfg["task"]["name"]
     a_name, b_name = cfg["report"]["imbalance_pair"]
     r = runs[runs["task"] == task]
@@ -157,7 +157,7 @@ def _tradeoff_md(t: pd.DataFrame) -> pd.DataFrame:
     return md
 
 
-# ----------------------------------------------------------------------------- published comparison
+# Published comparison
 def _exclusion_note(processed_dir: Path, task: str) -> str:
     p = Path(processed_dir) / "data_report.json"
     if not p.exists():
@@ -188,7 +188,7 @@ def published_tables(runs: pd.DataFrame, task_cfgs: dict, published_path: Path) 
     return pd.DataFrame(rows), pd.DataFrame(f1_rows)
 
 
-# ----------------------------------------------------------------------------- driver
+# Driver
 def make_tables(task_cfgs: dict[str, dict], published_path: Path) -> None:
     any_cfg = next(iter(task_cfgs.values()))
     rd = Path(any_cfg["paths"]["results_dir"])

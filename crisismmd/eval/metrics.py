@@ -1,8 +1,8 @@
-"""Metrics with a FIXED label order.
+"""Classification metrics with a fixed label order (the task's `classes` list).
 
-Label order = the task's ``classes`` list (configs/tasks/*.yaml); index = position in that list.
-Every sklearn call passes ``labels=range(C)`` and ``zero_division=0``, so a class that is never
-predicted contributes F1 = 0 to macro-F1 instead of being dropped.
+Every sklearn call passes all labels and zero_division=0. Without that, a class the model never
+predicts would drop out of macro-F1 instead of counting as 0, which flatters models that ignore
+affected_individuals.
 """
 from __future__ import annotations
 
@@ -38,7 +38,7 @@ def accuracy(y_true, y_pred) -> float:
 
 
 def confusion(y_true, y_pred, n_classes: int) -> np.ndarray:
-    """C x C counts; rows = gold, columns = predicted, both in class order."""
+    """Confusion counts with gold classes as rows and predictions as columns."""
     return confusion_matrix(y_true, y_pred, labels=_labels(n_classes))
 
 

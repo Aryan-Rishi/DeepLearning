@@ -5,7 +5,7 @@
 #   E[kWh] = t[h] * (P_cpu_core * n_cores * u_cpu + P_gpu * n_gpu * u_gpu + P_ram_per_GB * GB) * PUE / 1000
 # Runtimes come from the logs: results/runs.csv and results/partC/runs.csv (train_time_s per run),
 # results/compute_log.json (per-stage and per-job wall-clock on Modal), and the development runs below,
-# reconstructed from the timestamped session transcripts of 2026-12-01.
+# reconstructed from the timestamped session logs of 2026-12-01.
 # Each assumption has a central value and a low/high value. The low and high totals combine every low
 # (or every high) value at once, so they bound the estimate rather than give a statistical interval.
 
@@ -74,8 +74,8 @@ utilisation:
   render:       {cpu: 0.5,  gpu: 0.0}
 utilisation_factor: {central: 1.0, low: 0.6, high: 1.6}
 
-# Development and support runs that left no run.json, reconstructed from the session transcripts
-# (tool-call timestamps, `time` output, Modal app start/stop times). cpu_s is measured user+sys CPU
+# Development and support runs that left no run.json, reconstructed from the session logs
+# (command timestamps, `time` output, Modal app start/stop times). cpu_s is measured user+sys CPU
 # time where `time` was used, otherwise estimated. All on 2026-12-01 (UTC).
 development_runs:
   - {id: D01, start: "14:36:28", wall_s: 1,   profile: laptop, activity: smoke, cpu_s: 1,  run_type: failed,

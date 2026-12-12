@@ -1,10 +1,8 @@
-"""In-memory task data: tokenised text, cached image features and labels for train/dev/test.
+"""Tokenised text, image features and labels for one task, held in memory.
 
-``TaskData(cfg, load_image)`` reads the task manifest (``prepare`` output), keeps non-excluded rows in
-official order (split, row_idx) and fits everything that is learned from data on TRAIN only:
-  * the vocabulary (min_freq, max_size, max_len from ``vocab.*``)
-  * the per-dimension feature standardiser (``image.standardize``)
-``data_hash`` fingerprints exactly which rows a run sees (split, row_idx, tweet_id, image_id).
+`TaskData` reads the manifest written by `prepare`, keeps the non-excluded rows in official order,
+and fits the vocabulary and the feature standardiser on the training rows only, so nothing about
+dev or test leaks into preprocessing. `data_hash` records exactly which rows a run saw.
 """
 from __future__ import annotations
 
@@ -40,8 +38,11 @@ class SplitData:
 
 def iter_batches(sd: SplitData, batch_size: int, min_batch_len: int = 1, shuffle: bool = False,
                  generator: torch.Generator | None = None) -> Iterator[dict]:
-    """Yield batches; token tensors are cut to the longest sequence in the batch (>= min_batch_len,
-    so every CNN kernel fits). Shuffling uses the given seeded generator only."""
+    """Yield batches trimmed to the longest tweet in the batch.
+
+    Width is at least `min_batch_len` so the widest CNN kernel always fits. Shuffling only uses the
+    seeded generator passed in, which keeps runs reproducible.
+    """
     n = len(sd)
     order = torch.randperm(n, generator=generator) if shuffle else torch.arange(n)
     for start in range(0, n, batch_size):

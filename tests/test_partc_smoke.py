@@ -1,4 +1,4 @@
-"""Part C (C1 missing modalities) smoke test on the tiny SYNTHETIC dataset.
+"""Part C (C1, missing modalities) smoke test on the tiny synthetic dataset.
 
 Run:  python tests/test_partc_smoke.py      (about 20 s on a CPU)
 

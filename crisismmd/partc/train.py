@@ -1,13 +1,13 @@
-"""Train / evaluate Part C (C1) runs.
+"""Train and evaluate the Part C (C1) runs.
 
-Same budget and rules as Part A (Adam lr 1e-3, batch 64, <= 20 epochs, patience 3, grad clip 5,
-seeds 0/1/2, test predicted once after selection). Differences, all applied to every C1 model:
-  * forward passes take availability indicators; training batches are complete unless modality
-    dropout (rate p) removes ONE modality from a random p share of the examples (text or image, 50/50),
-    drawn from a seeded generator separate from the shuffling generator;
-  * the early-stopping / checkpoint criterion is the MEAN dev macro-F1 over all evaluation
-    conditions (complete, 25%/50% missing image, 25%/50% missing text) using the fixed dev masks;
-  * after selection, dev and test are predicted once per condition with the fixed masks.
+Budget and rules match Part A: Adam 1e-3, batch 64, up to 20 epochs, patience 3, seeds 0/1/2, and
+test predicted once after selection. The differences apply to every C1 model alike:
+
+- With modality dropout at rate p, a random share p of each training batch loses one modality (text or
+  image with equal chance). The draws come from their own seeded generator, so turning dropout on
+  doesn't change the shuffling order.
+- Early stopping uses the mean dev macro-F1 over all five conditions (complete, and 25%/50% missing
+  image or text, using the fixed dev masks). The brief asks us to tune on the validation conditions.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ log = logging.getLogger("crisismmd")
 TASK = "taskC"
 
 
-# ----------------------------------------------------------------------------- naming / paths
+# Naming / paths
 def variant_name(model: str, p: float) -> str:
     return model if not p else f"{model}_p{int(round(p * 100)):02d}"
 
@@ -52,10 +52,10 @@ def dropout_grid(cfg: dict) -> list[float]:
     return [float(p) for p in cfg["partc"]["modality_dropout_grid"]] if cfg["experiment"]["modality_dropout"] else [0.0]
 
 
-# ----------------------------------------------------------------------------- prediction
+# Prediction
 @torch.no_grad()
 def predict_c1(model, sd: SplitData, avail: torch.Tensor, cfg: dict, device) -> tuple[np.ndarray, float, float | None]:
-    """Return (probabilities N x C, mean CE, mean gate value or None)."""
+    """Return class probabilities, mean CE and the mean gate value (None for concat models)."""
     model.eval()
     probs, ce_sum, gate_sum, gate_n = [], 0.0, 0.0, 0
     for b in iter_batches(sd, cfg["training"]["eval_batch_size"], cfg["training"]["min_batch_len"]):
@@ -80,7 +80,7 @@ def _drop_modalities(batch_size: int, p: float, gen: torch.Generator) -> torch.T
     return a
 
 
-# ----------------------------------------------------------------------------- one run
+# One run
 def train_c1_run(cfg: dict, seed: int, p: float, data: TaskData, masks: pd.DataFrame) -> dict:
     exp, tcfg = cfg["experiment"], cfg["training"]
     model_name, variant = exp["name"], variant_name(exp["name"], p)
@@ -133,7 +133,7 @@ def train_c1_run(cfg: dict, seed: int, p: float, data: TaskData, masks: pd.DataF
             f1s.append(f1)
         eval_log.append(["dev", epoch])
         score = float(np.mean(f1s))
-        row["val_macro_f1"] = score  # selection criterion: mean over validation conditions
+        row["val_macro_f1"] = score  # what early stopping uses: the mean over conditions
         improved = score > best + tcfg["min_delta"]
         if improved:
             best, best_epoch, bad = score, epoch, 0
@@ -158,7 +158,7 @@ def train_c1_run(cfg: dict, seed: int, p: float, data: TaskData, masks: pd.DataF
     data.vocab.save(out_dir / "vocab.json")
     save_config(cfg, out_dir / "config.yaml")
 
-    # ---- final predictions: dev for every condition, then test for every condition (once each)
+    # Final predictions: dev, then test, once per condition.
     rec_metrics, frames = {}, []
     for split, sd in (("dev", dev), ("test", test)):
         for c in conditions:
@@ -214,7 +214,7 @@ def train_c1_run(cfg: dict, seed: int, p: float, data: TaskData, masks: pd.DataF
     return record
 
 
-# ----------------------------------------------------------------------------- matrix
+# Matrix
 def run_partc(profile=None, overrides=None, seeds: list[int] | None = None, models: list[str] | None = None,
               p_values: list[float] | None = None, skip_existing: bool = False) -> list[dict]:
     task_cfg = load_task(TASK, profile, overrides)

@@ -1,8 +1,8 @@
-"""Static figures (PNG) for the report: learning curves, confusion matrices, summary bars.
+"""PNG figures for the report: learning curves, confusion matrices and summary bar charts.
 
-Colours come from a validated reference palette: categorical hues are assigned to models in a FIXED
-order (colour follows the model, never its rank); confusion matrices use a single-hue (blue)
-sequential ramp; gridlines are hairlines; losses and macro-F1 live on separate panels (no dual axes).
+Each model keeps the same colour in every figure, so a reader can follow it from one plot to the
+next. Confusion matrices use a single blue ramp, and loss and macro-F1 go on separate panels rather
+than sharing a dual axis.
 """
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ MUTED = "#898781"
 GRID = "#e1e0d9"
 AXIS = "#c3c2b7"
 SERIES = ["#2a78d6", "#eb6834", "#1baf7a", "#eda100", "#e87ba4", "#008300", "#6250d6", "#e34948"]
-MODEL_COLOR = {  # fixed entity -> hue mapping
+MODEL_COLOR = {  # one fixed colour per model across all figures
     "text_cnn": SERIES[0], "image_mlp": SERIES[1], "fusion_cnn": SERIES[2], "fusion_bilstm": SERIES[3],
     "text_bilstm": SERIES[4], "fusion_cnn_wce": SERIES[6], "majority": MUTED,
 }
@@ -59,7 +59,7 @@ def _pretty(cls: str) -> str:
     return cls.replace("_", " ")
 
 
-# ----------------------------------------------------------------------------- learning curves
+# Learning curves
 def plot_learning_curve(curve: pd.DataFrame, title: str, path: str | Path) -> None:
     _style()
     curve = curve.copy()
@@ -88,7 +88,7 @@ def plot_learning_curve(curve: pd.DataFrame, title: str, path: str | Path) -> No
     _save(fig, path)
 
 
-# ----------------------------------------------------------------------------- confusion matrix
+# Confusion matrix
 def plot_confusion(cm: np.ndarray, classes: list[str], title: str, path: str | Path) -> None:
     _style()
     cm = np.asarray(cm, dtype=float)
@@ -117,7 +117,7 @@ def plot_confusion(cm: np.ndarray, classes: list[str], title: str, path: str | P
     _save(fig, path)
 
 
-# ----------------------------------------------------------------------------- summaries
+# Summaries
 def plot_summary_bars(summary: pd.DataFrame, task: str, metric: str, path: str | Path) -> None:
     """Horizontal bars of mean ± std for one metric (single measure -> single hue; majority muted)."""
     _style()
@@ -165,9 +165,9 @@ def plot_ce_vs_wce(tradeoff: pd.DataFrame, path: str | Path, labels=("CE", "weig
     _save(fig, path)
 
 
-# ----------------------------------------------------------------------------- driver
+# Driver
 def make_figures(task_cfgs: dict[str, dict]) -> None:
-    """Confusion matrices (median-val seed, test split), learning curves, summary bars."""
+    """Draw every figure: test confusion matrices for the median-validation seed, curves and summaries."""
     from crisismmd.eval.metrics import confusion, encode_labels
     from crisismmd.io_utils import read_json, read_predictions, read_table, run_tag, write_csv
 

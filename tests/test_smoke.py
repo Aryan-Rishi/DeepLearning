@@ -1,4 +1,4 @@
-"""End-to-end smoke test on a tiny SYNTHETIC dataset (no real data, no weight download).
+"""End-to-end smoke test on a tiny synthetic dataset (no real data, no weight download).
 
 Run:  python tests/test_smoke.py          (or `pytest tests/test_smoke.py` if pytest is installed)
 
@@ -71,7 +71,7 @@ def task_cfgs_with_counts(ov: list[str]) -> dict:
     return {t: load_task(t, PROFILE, ov + [f"task.expected_counts={sizes[t]}"]) for t in TASKS}
 
 
-# ============================================================================ unit checks
+# Unit checks
 def unit_checks() -> None:
     print("Unit checks")
     tok = TweetTokenizer()
@@ -88,7 +88,7 @@ def unit_checks() -> None:
     assert t.shape == (2, 4) and l.tolist() == [4, 1] and t[1, 1:].eq(PAD_ID).all()
     ok("vocab: <pad>=0, <unk>=1, min_freq, (-freq, token) order, truncation to max_len, empty -> [<unk>]")
 
-    # macro-F1 with a never-predicted class counts F1=0 for it
+    # A class that is never predicted must count as F1 = 0 in macro-F1, not be dropped.
     y, yp = np.array([0, 0, 1, 1, 2]), np.array([0, 0, 1, 1, 1])
     f1_c2 = 2 * (1.0 * 2 / 3) / (1.0 + 2 / 3)  # class 1: P=2/3, R=1
     assert abs(macro_f1(y, yp, 3) - (1.0 + f1_c2 + 0.0) / 3) < 1e-12
@@ -128,7 +128,7 @@ def model_identity_checks(ov: list[str]) -> None:
     ok("fusion_cnn vs fusion_bilstm: identical head/image-branch keys, shapes and initial weights for a seed")
 
 
-# ============================================================================ pipeline
+# Pipeline
 def smoke_pipeline(work: Path) -> None:
     t0 = time.perf_counter()
     info = make_synthetic(work)

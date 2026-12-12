@@ -1,9 +1,8 @@
-"""String-safe I/O helpers.
+"""CSV, JSON and markdown helpers.
 
-Every table produced or consumed by the pipeline goes through :func:`read_table`, which reads ALL
-columns as strings (``dtype=str``) so ``tweet_id``/``image_id`` can never be cast to int/float
-(18-19 digit IDs exceed float precision and leading zeros would be lost). Callers convert numeric
-columns explicitly with :func:`to_numeric`.
+All tables are read through `read_table`, which keeps every column as a string. Tweet and image ids
+are 18-19 digits, so letting pandas parse them as floats would silently change them. Numeric columns
+are converted explicitly with `to_numeric`.
 """
 from __future__ import annotations
 
@@ -28,7 +27,7 @@ def setup_logging(level=logging.INFO) -> None:
 
 
 def read_table(path: str | Path, sep: str = ",", quoting: int = csv.QUOTE_MINIMAL) -> pd.DataFrame:
-    """Read a CSV/TSV with every column as ``str`` (IDs stay exact)."""
+    """Read a CSV/TSV with every column as a string so ids stay exact."""
     df = pd.read_csv(path, sep=sep, dtype=str, keep_default_na=False, na_filter=False,
                      quoting=quoting, encoding="utf-8")
     for c in ID_COLS:
@@ -92,7 +91,7 @@ def write_text(text: str, path: str | Path) -> None:
 
 
 def data_hash(df: pd.DataFrame) -> str:
-    """sha1 over the ordered (split, row_idx, tweet_id, image_id) of the rows a run sees."""
+    """SHA-1 of the ordered (split, row_idx, tweet_id, image_id) rows, used to prove runs saw the same data."""
     h = hashlib.sha1()
     for s, r, t, i in zip(df["split"], df["row_idx"], df["tweet_id"], df["image_id"]):
         h.update(f"{s}|{r}|{t}|{i}\n".encode("utf-8"))
@@ -120,7 +119,7 @@ def df_to_markdown(df: pd.DataFrame, floatfmt: str = "{:.4f}") -> str:
 
 def required_outputs(results_dir: str | Path, task_models: dict[str, list[str]],
                      seeds: list[int], selection: dict) -> list[Path]:
-    """Every deliverable file the full pipeline must produce."""
+    """Deliverable files a full run should leave in `results/` (checked by `check-outputs`)."""
     r = Path(results_dir)
     out = [r / "runs.csv", r / "summary.csv", r / "summary.json", r / "selection.json",
            r / "tables" / "published_comparison.csv", r / "tables" / "published_comparison.md"]

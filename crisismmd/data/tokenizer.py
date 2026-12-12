@@ -1,18 +1,11 @@
-"""Tweet tokenizer.
+"""Rule-based tweet tokeniser (nothing is learned, so it can't leak test information).
 
-Steps, in this order:
-  1. html.unescape                       (&amp; -> &)
-  2. lowercase
-  3. strip a leading "rt" retweet marker (and a following ":")
-  4. URLs      -> <url>
-  5. @mentions -> <user>
-  6. #tag      -> <hashtag> tag          (keeps the word)
-  7. numbers (3, 3,000, 7.5) -> <num>
-  8. tokens = placeholders | words (\\w+ with an optional apostrophe part) | ! and ?
-     Everything else (other punctuation, emoji) is dropped.
+In order: unescape HTML, lowercase, drop a leading "rt", then replace URLs, @mentions and numbers with
+<url>, <user> and <num>. Hashtags become "<hashtag> word" so the word itself still counts. Finally we
+keep words, the placeholders, "!" and "?" and drop other punctuation and emoji.
 
-Placeholders are protected from step 8 by temporarily replacing them with private-use characters,
-so "<url>" survives as one token instead of being split into "url".
+Placeholders are swapped for private-use characters during the word split so that "<url>" stays one
+token rather than becoming "url".
 """
 from __future__ import annotations
 

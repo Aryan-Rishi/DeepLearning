@@ -1,7 +1,7 @@
-"""One classifier class for text-only, image-only and fusion models.
+"""A single classifier class covering text-only, image-only and fusion models.
 
-``forward`` = head(fuse([encode_text(...), encode_image(...)])) with fuse = concatenation.
-Branches are separate modules so modality masking/gating (Part C) can be added in ``fuse``.
+Each model is head(concat(text features, image features)), with whichever branches the experiment
+uses. Keeping one class means the Part A comparisons differ only in which branches are switched on.
 """
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from torch import nn
 from crisismmd.models.components import ImageBranch, MLPHead, frozen_resnet18_params
 from crisismmd.models.text_encoders import TextBranch, build_embedding, build_encoder
 
-# Component ids for per-component seeded initialisation.
+# Each component gets its own RNG stream, keyed by these ids.
 _EMBED, _ENCODER, _IMAGE, _HEAD = 1, 2, 3, 4
 
 
@@ -51,8 +51,11 @@ class MultimodalClassifier(nn.Module):
 
 
 def _seeded(seed: int, component: int, factory):
-    """Build a module under its own RNG stream so e.g. the head init is identical whichever
-    text encoder is used for the same seed."""
+    """Build a module under its own RNG stream.
+
+    This is what makes the TextCNN-vs-BiLSTM swap fair: for a given seed the image branch and head
+    start from the same weights whichever text encoder is built first.
+    """
     with torch.random.fork_rng(devices=[]):
         torch.manual_seed(seed * 1000 + component)
         return factory()
@@ -85,7 +88,7 @@ def count_frozen(cfg: dict) -> int:
 
 
 def load_checkpoint(path, device: str = "cpu") -> tuple[MultimodalClassifier, dict]:
-    """Rebuild a model from a self-contained checkpoint (config, vocab, classes, standardiser)."""
+    """Rebuild a model from a checkpoint, which also stores its config, vocab, classes and standardiser."""
     ck = torch.load(path, map_location=device, weights_only=True)
     model = build_model(ck["config"], len(ck["vocab"]["itos"]), len(ck["classes"]), ck["seed"])
     model.load_state_dict(ck["state_dict"])

@@ -1,8 +1,8 @@
 """Matplotlib figures for the environmental-impact section (guidance section 7).
 
-Same visual system as ``crisismmd.eval.figures``: fixed model -> hue mapping, one hue for a single
-measure, hairline grids, no dual axes, ranges drawn as whiskers. Each figure has a table twin in
-``results/energy/*.md`` (the figures carry the overview, the tables carry the exact numbers).
+These use the same style as the Part A/B figures, so a model keeps its colour throughout. Uncertainty
+ranges are drawn as whiskers. Every figure has a matching table in `results/energy/*.md`: the figure
+gives the overview and the table gives the exact numbers.
 """
 from __future__ import annotations
 

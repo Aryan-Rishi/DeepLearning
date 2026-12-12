@@ -1,6 +1,6 @@
 """Tiny synthetic CrisisMMD-shaped dataset for smoke tests (no real data involved).
 
-Layout written under ``root``:
+Layout written under `root`:
   CrisisMMD_v2.0/crisismmd_datasplit_agreed_label/task_{informative,humanitarian}_text_img_agreed_lab_{split}.tsv
   CrisisMMD_v2.0/data_image/<event>/<date>/<image_id>.jpg   (32x32 class-tinted JPEGs)
   exclusions.txt                                             (teaching-team style exclusion list)

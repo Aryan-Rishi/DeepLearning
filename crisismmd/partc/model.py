@@ -1,18 +1,17 @@
-"""Missing-modality-aware fusion models for Part C (C1).
+"""Fusion models that know when a modality is missing (Part C, C1).
 
-All variants share the Part A fusion_cnn components (same embedding, TextCNN, frozen-ResNet18
-features and head sizes, same per-component seeded initialisation) and add:
+These reuse the Part A fusion_cnn parts and seeding. As the brief requires, a missing modality's
+features are zeroed (for the standardised image features, zero is the training mean) and the model is
+given availability indicators a = [a_text, a_image].
 
-* availability indicators ``a = [a_text, a_image]`` in {0, 1};
-* zero missing representations: ``t <- t * a_text`` (256-d TextCNN output) and
-  ``v <- v * a_image`` (512-d standardised image feature; 0 = the training mean);
-* fusion:
-    concat : z = [t ; v]                                              (simple fusion, 768-d)
-    gated  : Gated Multimodal Unit (Arevalo et al., 2017)
-             h_t = tanh(W_t t), h_v = tanh(W_v v), g = sigmoid(W_g [t ; v ; a])
-             z = g * h_t + (1 - g) * h_v                             (256-d)
-* head: Dropout(z) -> concat a -> Linear -> ReLU -> Dropout -> Linear.
-  The indicators skip the input dropout so the model is never told a present modality is missing.
+Two fusion types:
+- concat: the Part A concatenation, i.e. the simple-fusion baseline.
+- gated: a Gated Multimodal Unit (Arevalo et al., 2017). It learns a gate from both features and the
+  indicators, z = g * tanh(W_t t) + (1 - g) * tanh(W_v v), so it can lean on the modality that is
+  present.
+
+The indicators are concatenated after the head's input dropout. Otherwise dropout could zero an
+indicator and tell the model a present modality was missing.
 """
 from __future__ import annotations
 
@@ -22,7 +21,7 @@ from torch import nn
 from crisismmd.models.classifier import _EMBED, _ENCODER, _HEAD, _seeded
 from crisismmd.models.text_encoders import TextBranch, build_embedding, build_encoder
 
-_GATE = 5  # extra component id for the GMU's own RNG stream
+_GATE = 5  # the GMU gets its own RNG stream too
 
 
 class GatedMultimodalUnit(nn.Module):

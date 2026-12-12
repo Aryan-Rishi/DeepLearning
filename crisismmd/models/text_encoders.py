@@ -1,4 +1,8 @@
-"""Text branch: embedding + TextCNN or one-layer BiLSTM. Both encoders output ``text.out_dim`` (256)."""
+"""Text branch: embedding followed by a TextCNN or a one-layer BiLSTM.
+
+Both encoders output 256 dimensions so either can be dropped into the fusion model without touching
+the head.
+"""
 from __future__ import annotations
 
 import torch
@@ -10,7 +14,7 @@ from crisismmd.data.vocab import PAD_ID
 
 
 class TextCNN(nn.Module):
-    """Kim-style CNN: Conv1d(E->F, k) for each k, ReLU, masked max-over-time, concat -> F*len(k)."""
+    """Kim (2014) style CNN: parallel convolutions of several widths, ReLU, max over time, concatenated."""
 
     def __init__(self, embed_dim: int, kernel_sizes: list[int], num_filters: int):
         super().__init__()
@@ -25,8 +29,8 @@ class TextCNN(nn.Module):
         for conv, k in zip(self.convs, self.kernel_sizes):
             h = F.relu(conv(x))  # B x F x (L-k+1)
             pos = torch.arange(h.shape[2], device=h.device)
-            # Windows starting past the real tokens are masked; a sequence shorter than k keeps
-            # exactly one window (real tokens + zero padding).
+            # Ignore windows that only cover padding. A tweet shorter than k still keeps one window
+            # so it gets a real max instead of -inf.
             n_valid = lengths.clamp(min=k) - k + 1
             mask = pos.unsqueeze(0) < n_valid.unsqueeze(1)
             h = h.masked_fill(~mask.unsqueeze(1), float("-inf"))
@@ -35,7 +39,7 @@ class TextCNN(nn.Module):
 
 
 class BiLSTMEncoder(nn.Module):
-    """One-layer BiLSTM over packed sequences; output = [h_fwd_final ; h_bwd_final] -> 2*hidden."""
+    """One-layer BiLSTM over packed sequences, returning the final forward and backward states."""
 
     def __init__(self, embed_dim: int, hidden_size: int, num_layers: int = 1):
         super().__init__()
@@ -45,12 +49,12 @@ class BiLSTMEncoder(nn.Module):
 
     def forward(self, emb: torch.Tensor, lengths: torch.Tensor) -> torch.Tensor:
         packed = pack_padded_sequence(emb, lengths.cpu(), batch_first=True, enforce_sorted=False)
-        _, (h_n, _) = self.lstm(packed)  # h_n: (layers*2) x B x H, restored to input order
+        _, (h_n, _) = self.lstm(packed)  # packing with enforce_sorted=False keeps the input order
         return torch.cat([h_n[-2], h_n[-1]], dim=1)
 
 
 class TextBranch(nn.Module):
-    """Embedding(V, 128, padding_idx=0) -> Dropout -> encoder."""
+    """Embedding (padding index 0), dropout, then the encoder."""
 
     def __init__(self, embedding: nn.Embedding, embed_dropout: float, encoder: nn.Module):
         super().__init__()

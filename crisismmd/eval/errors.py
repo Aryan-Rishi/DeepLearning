@@ -1,16 +1,15 @@
-"""Error-analysis exports from the median-validation-seed runs (Markdown + HTML + CSV).
+"""Export candidate examples for the error analysis (Markdown, HTML and CSV).
 
-Part A (binary)
-  fusion_helps: fusion correct AND text-only wrong AND image-only wrong
-  fusion_fails: fusion wrong AND (text-only correct OR image-only correct)
-  computed for every fusion model listed in report.error_analysis.fusion (first = primary);
-  ranked by confidence (fusion's gold probability for helps; best correct unimodal gold probability
-  for fails), then row_idx.
-Part B (five-class)
-  misclassifications of the plain-CE and weighted-CE fusion models, stratified by gold class
-  (focus class first; most confident error per class, round robin), plus cases fixed / broken by
-  weighting and the most frequent confusion pairs.
-Images are referenced by path only, never copied.
+All examples come from the median-validation-seed runs, the same ones used for the confusion matrices.
+
+Part A: "fusion helps" means fusion is right and both single-modality models are wrong; "fusion fails"
+means fusion is wrong but at least one single-modality model is right. Both lists are ranked by how
+confident the model that got it right was.
+
+Part B: errors from the plain-CE and weighted-CE fusion models, spread across gold classes (rare class
+first), plus the examples weighting fixed or broke and the most common confusions.
+
+Images are linked by path and never copied into results/.
 """
 from __future__ import annotations
 
@@ -113,7 +112,7 @@ def _export(sections: list[tuple[str, str, pd.DataFrame]], models, classes, seed
     write_csv(all_rows[cols], stem.with_suffix(".csv"))
 
 
-# ----------------------------------------------------------------------------- Part A
+# Part A
 def export_errors_binary(cfg: dict, selection: dict) -> dict:
     ea = cfg["report"]["error_analysis"]
     fusions, txt, img = ea["fusion"], ea["text"], ea["image"]
@@ -141,7 +140,7 @@ def export_errors_binary(cfg: dict, selection: dict) -> dict:
                                   else "fusion wrong, at least one unimodal model correct")
                                  + f" — {len(d)} cases; showing up to {n}, most confident first.",
                                  d.head(n)))
-    # full correctness contingency for the primary fusion model
+    # Counts of every right/wrong combination, to show how often each case happens overall.
     f0 = fusions[0]
     cont = (df.assign(text=ct, image=ci, fusion=df[f"correct__{f0}"]).groupby(["text", "image", "fusion"])
             .size().rename("n").reset_index())
@@ -159,7 +158,7 @@ def export_errors_binary(cfg: dict, selection: dict) -> dict:
     return {"counts": counts, "n_exported": shown}
 
 
-# ----------------------------------------------------------------------------- Part B
+# Part B
 def _stratified(d: pd.DataFrame, classes: list[str], first: str | None, n: int, model: str) -> pd.DataFrame:
     order = ([first] if first else []) + [c for c in classes if c != first]
     d = d.assign(_conf=[row[f"prob__{model}__{row[f'pred__{model}']}"] for _, row in d.iterrows()])

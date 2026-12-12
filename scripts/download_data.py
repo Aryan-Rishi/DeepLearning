@@ -1,6 +1,6 @@
 """Download CrisisMMD v2.0 (official agreed-label splits + images) into data/CrisisMMD_v2.0.
 
-    python scripts/download_data.py                       # -> data/CrisisMMD_v2.0
+    python scripts/download_data.py                       # into data/CrisisMMD_v2.0
     python scripts/download_data.py --dest /some/dir      # any location (then --set paths.data_root=...)
 
 The official host (crisisnlp.qcri.org) stopped resolving in late 2026, so each artefact has fallbacks,
@@ -8,12 +8,12 @@ tried in order:
 
   splits  1. official crisismmd_datasplit_agreed_label.zip
           2. Internet Archive (Wayback Machine) snapshot of that exact file, 2025-07-15
-          -> verified against SPLITS_SHA256 (the official zip's hash); only task_*.tsv are extracted
+          Either way the zip must match SPLITS_SHA256 (the official hash); only task_*.tsv are extracted.
   images  1. official CrisisMMD_v2.0.tar.gz (~1.9 GB)
           2. Wayback snapshot of that exact tarball, 2024-12-18 (size checked)
           3. Hugging Face mirror published by the dataset authors: QCRI/CrisisMMD, data_image/
-          -> only data_image/** is extracted; afterwards every image referenced by the TSVs must exist,
-             and any that do not are fetched one by one from the Hugging Face mirror.
+          Only data_image/** is extracted. Any image the TSVs reference that is still missing is then
+          fetched on its own from the Hugging Face mirror.
 
 Result:
   <dest>/crisismmd_datasplit_agreed_label/task_{informative,humanitarian}_text_img_agreed_lab_{train,dev,test}.tsv
@@ -65,7 +65,7 @@ def log(msg: str) -> None:
 
 
 def fetch(url: str, dest: Path, expected_size: int | None = None, attempts: int = 6) -> Path:
-    """Stream ``url`` to ``dest`` with resume (HTTP Range) and retries."""
+    """Stream `url` to `dest` with resume (HTTP Range) and retries."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(dest.name + ".part")
     for attempt in range(1, attempts + 1):
@@ -102,10 +102,10 @@ def fetch(url: str, dest: Path, expected_size: int | None = None, attempts: int 
 
 
 def fetch_parallel(url: str, dest: Path, size: int, parts: int = 32, workers: int = 12, attempts: int = 30) -> Path:
-    """Download ``size`` bytes as ``parts`` concurrent HTTP Range requests, each resumable, then join.
+    """Download `size` bytes as `parts` concurrent HTTP Range requests, each resumable, then join.
 
     The Internet Archive throttles each connection (~0.2-1 MB/s) and refuses connections when too many
-    are open at once, so ``workers`` (12) ranges run concurrently out of ``parts`` (32); a refused or
+    are open at once, so `workers` (12) ranges run concurrently out of `parts` (32); a refused or
     dropped range waits and resumes from the bytes it already has.
     """
     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -177,7 +177,7 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-# ----------------------------------------------------------------------------- splits
+# Splits
 def get_splits(dest: Path, tmp: Path) -> dict:
     out = dest / SPLITS_DIR
     if all((out / f"task_{s}_text_img_agreed_lab_{p}.tsv").exists() for s, p in EXPECTED_ROWS):
@@ -215,7 +215,7 @@ def referenced_images(dest: Path) -> set[str]:
     return rels
 
 
-# ----------------------------------------------------------------------------- images
+# Images
 def extract_images(tar_path: Path, dest: Path) -> int:
     n = 0
     with tarfile.open(tar_path, "r:gz") as tf:

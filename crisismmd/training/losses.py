@@ -1,7 +1,7 @@
-"""Loss functions. Class weights are computed from TRAINING labels only.
+"""Plain and class-weighted cross-entropy.
 
-weighted_ce: w_c = N_train / (C * n_c)   (n_c = training count of class c after exclusions)
-A balanced dataset gives w_c = 1 for all classes; a class with 1% of 5-class data gets w ~= 20.
+Weights are w_c = N / (C * n_c) using training counts only. A balanced set gives every class weight 1;
+for Task B, affected_individuals (71 of 6,126 training tweets) ends up with a weight of about 17.
 """
 from __future__ import annotations
 

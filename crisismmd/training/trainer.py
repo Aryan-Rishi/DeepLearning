@@ -1,14 +1,11 @@
-"""Train one (task, model, seed) run.
+"""Train and evaluate one (task, model, seed) run.
 
-Early stopping: after each epoch the model is evaluated on the DEV split only. If dev macro-F1
-improves strictly (> best + min_delta) the state_dict is copied as the best checkpoint and the
-patience counter resets; otherwise the counter increments; training stops when it reaches
-``training.patience`` or after ``training.max_epochs``. Ties keep the earlier epoch.
-The best state is restored, saved, and only THEN are dev and test predicted (test exactly once).
+We early-stop on dev macro-F1 with patience 3; a tie keeps the earlier epoch. Test is only predicted
+once, after the best weights are restored, so it can't influence model selection. `eval_log` in
+run.json records every evaluation to show this.
 
-``train_time_s``: perf_counter from the start of epoch 1 to the end of the last epoch (training
-plus per-epoch dev evaluation); excludes data loading, vocab building, model construction and
-final test inference.
+train_time_s covers the epoch loop (training plus per-epoch dev evaluation), not data loading, model
+construction or the final test pass.
 """
 from __future__ import annotations
 
@@ -33,7 +30,6 @@ from crisismmd.training.losses import build_criterion
 log = logging.getLogger("crisismmd")
 
 
-# ----------------------------------------------------------------------------- paths
 def run_dir(cfg: dict, model: str, seed) -> Path:
     base = Path(cfg["paths"]["outputs_dir"]) / "runs" / cfg["task"]["name"] / model
     return base if seed is None else base / f"seed{int(seed)}"
@@ -58,7 +54,6 @@ def experiment_meta(cfg: dict) -> dict:
             "modalities": "+".join(mods) if mods else "none", "loss": cfg["loss"]["type"]}
 
 
-# ----------------------------------------------------------------------------- prediction
 def _forward(model, batch, device):
     return model(tokens=batch["tokens"].to(device), lengths=batch["lengths"].to(device),
                  image=batch["image"].to(device) if batch["image"] is not None else None)
@@ -66,7 +61,7 @@ def _forward(model, batch, device):
 
 @torch.no_grad()
 def predict(model, sd: SplitData, cfg: dict, device, criterion=None) -> tuple[np.ndarray, float, float]:
-    """Return (probabilities N x C, mean criterion loss, mean unweighted CE)."""
+    """Return class probabilities, the mean training-criterion loss and the mean unweighted CE."""
     model.eval()
     probs, num, den, ce_sum = [], 0.0, 0.0, 0.0
     weight = getattr(criterion, "weight", None) if criterion is not None else None
@@ -74,8 +69,8 @@ def predict(model, sd: SplitData, cfg: dict, device, criterion=None) -> tuple[np
         logits = _forward(model, b, device)
         y = b["y"].to(device)
         per_ex = F.cross_entropy(logits, y, reduction="none")
-        # Criterion loss over the whole split: sum(w_y * l) / sum(w_y)  (w = 1 for plain CE),
-        # matching nn.CrossEntropyLoss(weight=...) 'mean' reduction on the full split.
+        # Accumulate sum(w_y * loss) / sum(w_y) so the dev loss matches what weighted CE optimises
+        # (w = 1 for plain CE). Averaging per-batch means would weight batches unevenly.
         w = weight[y] if weight is not None else torch.ones_like(per_ex)
         num += float((per_ex * w).sum())
         den += float(w.sum())
@@ -104,7 +99,6 @@ def predictions_frame(sd: SplitData, probs: np.ndarray, classes: list[str]) -> p
     return df
 
 
-# ----------------------------------------------------------------------------- training
 def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
     meta = experiment_meta(cfg)
     task, model_name = meta["task"], meta["model"]
@@ -169,7 +163,7 @@ def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
     for row in curve:
         row["is_best"] = row["epoch"] == best_epoch
 
-    # ---- restore best, save checkpoint, then final dev + test predictions
+    # Restore the best epoch and save it before test is touched.
     model.load_state_dict(best_state)
     ckpt = {
         "state_dict": model.state_dict(),

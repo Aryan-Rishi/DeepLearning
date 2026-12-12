@@ -63,6 +63,7 @@
 
 Parts of this code were written with AI coding assistants. Specifically:
 - `crisismmd/data/`, `crisismmd/features/`, `crisismmd/partc/`, `scripts/download_data.py`, `modal_app.py` and `tests/test_partc_smoke.py` were written with Claude Code (Anthropic).
+- Code comments and docstrings across the repository were tidied for consistency with Claude Code; no code was changed in that pass.
 - The team reviewed the code and ran the experiments.
 
 Follow the module's AI-use policy when declaring this in the submission **[verify the declaration wording against the policy on Moodle]**.

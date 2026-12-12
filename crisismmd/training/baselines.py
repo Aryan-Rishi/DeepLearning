@@ -1,4 +1,4 @@
-"""Majority-class baseline, fitted on TRAIN labels only (deterministic; no seed)."""
+"""Majority-class baseline, fitted on training labels. It is deterministic, so it has no seed."""
 from __future__ import annotations
 
 import logging
@@ -32,7 +32,7 @@ def run_majority(cfg: dict, data: TaskData | None = None) -> dict:
     for split in ("dev", "test"):
         sd = data.splits[split]
         probs = np.tile(prior, (len(sd), 1))
-        # argmax of the prior is the majority class
+        # Store the training prior as the "probabilities"; its argmax is the majority class.
         frames.append(predictions_frame(sd, probs, classes))
         metrics[split] = compute_all(sd.y.numpy(), np.full(len(sd), majority), classes, pos)
     write_csv(pd.concat(frames), predictions_path(cfg, meta["model"], None))

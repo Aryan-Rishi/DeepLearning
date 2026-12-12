@@ -5,19 +5,19 @@ Nothing was metered, so every run's energy comes from the guidance's engineering
     E [kWh] = t [h] * (P_cpu * u_cpu + P_gpu * u_gpu + P_ram) * PUE / 1000,     C [kg] = E * I / 1000
 
 with I in gCO2e/kWh. All power, utilisation, PUE and carbon-intensity values come from
-``configs/energy.yaml`` as [low, central, high] triples.
+`configs/energy.yaml` as [low, central, high] triples.
 
 A run is split into *segments* (a stretch of time on one hardware profile in one phase). Each segment
 belongs to one workflow stage and one scaling class, so the stage table, the per-run log and the
 scaling analysis all sum the same numbers.
 
 Sources:
-* ``results/runs.csv`` (Parts A/B) and ``results/partC/runs.csv``: one row per training run, with the
-  training-loop time ``train_time_s``.
-* ``results/compute_log.json`` (written by ``modal_app.py``): wall time of each cloud job (3 seeds of
+* `results/runs.csv` (Parts A/B) and `results/partC/runs.csv`: one row per training run, with the
+  training-loop time `train_time_s`.
+* `results/compute_log.json` (written by `modal_app.py`): wall time of each cloud job (3 seeds of
   one model), of data preparation, feature extraction and finalisation. A job's wall time minus its
   runs' training time is split evenly between its runs as evaluation/overhead time.
-* ``configs/energy_manual_runs.csv``: runs that left no record in results/ (debug, smoke tests, failed
+* `configs/energy_manual_runs.csv`: runs that left no record in results/ (debug, smoke tests, failed
   or exploratory runs), entered by hand.
 """
 from __future__ import annotations
@@ -104,7 +104,7 @@ class Estimator:
         return kwh, kg
 
 
-# ----------------------------------------------------------------------------- loading run records
+# Loading run records
 def _num(df: pd.DataFrame) -> pd.DataFrame:
     keys = ("val_", "test_", "train_time_s", "epochs_run", "selected_epoch", "n_train", "seed", "modality_dropout")
     return to_numeric(df.replace("", np.nan), [c for c in df.columns if c.startswith(keys)])

@@ -1,1 +1,1 @@
-"""Frozen-ResNet18 feature extraction, feature-cache formats and the train-only standardiser."""
+"""Frozen ResNet18 features: extraction, cache formats and the train-only standardiser."""

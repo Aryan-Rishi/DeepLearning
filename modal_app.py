@@ -11,14 +11,14 @@
     MODAL_PROFILE=<profile> modal volume ls crisismmd-coursework /project/results
     MODAL_PROFILE=<profile> modal volume get crisismmd-coursework /project/results ./results_modal
 
-Stages (the orchestrator ``pipeline`` itself runs in the cloud, so nothing depends on the laptop):
+Stages (the orchestrator `pipeline` itself runs in the cloud, so nothing depends on the laptop):
   1. setup_data  (CPU)  download splits + images into the Volume (scripts/download_data.py), `prepare`
   2. extract     (T4)   frozen ResNet18 feature cache
   3. train_job   (T4)   19 parallel jobs: one per (task, model[, modality-dropout rate]), 3 seeds each.
                         Each job writes only to /vol/jobs/<job>/ so parallel writers never touch the same file.
   4. finalize    (CPU)  merge jobs into /vol/project/{outputs,results}, then aggregate, tables, figures,
-                        error analysis, output checks and the Part C report; timings -> results/compute_log.json,
-                        then `energy` (results/energy/) from those timings
+                        error analysis, output checks and the Part C report. Timings go to
+                        results/compute_log.json, and `energy` (results/energy/) runs last from them.
 
 GPU choice: T4. Every model here is small (0.8-1.1M trainable parameters, batch 64, cached image features), so
 step time is dominated by Python and kernel-launch overhead, not FLOPs: bigger GPUs (L4, A10G, A100, H100) cost
@@ -99,7 +99,7 @@ def job_specs() -> list[dict]:
     return specs
 
 
-# ----------------------------------------------------------------------------- stages
+# Stages
 @app.function(image=image, volumes={VOL: volume}, cpu=8, memory=8192, timeout=4 * 3600,
               retries=modal.Retries(max_retries=2, initial_delay=10.0))
 def setup_data() -> dict:

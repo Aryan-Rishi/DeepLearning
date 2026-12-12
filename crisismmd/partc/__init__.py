@@ -1,1 +1,1 @@
-"""Part C, option C1: fusion under missing modalities (masks, models, training, report)."""
+"""Part C, option C1: fusion when a modality is missing."""

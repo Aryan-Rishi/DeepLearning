@@ -1,4 +1,4 @@
-"""Part C figures, in the same style as ``crisismmd.eval.figures``."""
+"""Part C figures, in the same style as the Part A/B ones."""
 from __future__ import annotations
 
 from pathlib import Path
@@ -29,7 +29,7 @@ def plot_partc(main_numeric: pd.DataFrame, tuning: pd.DataFrame, conds: list[str
         stds = np.nan_to_num(np.array([r[f"{c}_std"] for c in conds], dtype=float))
         lo = min(lo, float(np.nanmin(means - stds)))
         hi = max(hi, float(np.nanmax(means + stds)))
-        # points, not bars: the axis does not start at 0, and a truncated bar exaggerates differences
+        # Points rather than bars: the axis doesn't start at 0, and cut-off bars would exaggerate the gaps.
         c = C1_COLOR.get(m, SERIES[k % len(SERIES)])
         ax.errorbar(x - 0.4 + w * (k + 0.5), means, yerr=stds, fmt="o", ms=8, color=c, mec="white", mew=2,
                     ecolor=c, elinewidth=1.5, capsize=3, label=C1_LABEL.get(m, m))

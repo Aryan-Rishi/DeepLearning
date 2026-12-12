@@ -1,11 +1,8 @@
-"""Feature-cache formats.
+"""Read and write the image-feature cache.
 
-id-keyed (``features.keying: image_id``, default)
-  .npz : arrays ``features.id_key`` (image ids, strings) and ``features.feat_key`` (N x 512)
-  .pt  : {id_key: [ids], feat_key: tensor N x 512}  or  {image_id: tensor(512)}
-row-keyed (``features.keying: row``)
-  .npz / .pt : one N_split x 512 array per split named ``{stem}_{split}``, rows in official TSV order
-               (indexed by the manifest's ``row_idx``)
+Our own cache is keyed by image_id (an .npz with an id array and an N x 512 feature array), so both
+tasks can share it. We also accept .pt files and row-keyed caches (one array per split, in TSV order)
+in case the teaching team hands out a cache in a different layout.
 """
 from __future__ import annotations
 
@@ -70,7 +67,7 @@ def load_id_keyed(path: str | Path, cfg: dict) -> tuple[list[str], np.ndarray]:
 
 
 def features_for_manifest(cfg: dict, m: pd.DataFrame) -> np.ndarray:
-    """Feature matrix aligned row by row with manifest rows ``m`` (needs image_id, split, row_idx)."""
+    """Return features in the same row order as the manifest rows `m`."""
     path = Path(cfg["paths"]["feature_cache"])
     if not path.exists():
         raise FileNotFoundError(f"Feature cache {path} not found: run `python -m crisismmd extract-features`")

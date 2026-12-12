@@ -1,4 +1,4 @@
-"""Per-dimension feature standardisation fitted on TRAINING rows only."""
+"""Per-dimension standardisation of image features, fitted on training rows only."""
 from __future__ import annotations
 
 import numpy as np

@@ -1,10 +1,9 @@
-"""Frozen ImageNet ResNet18 feature extraction (512-d, one pass per unique image).
+"""Extract 512-d image features with a frozen ImageNet ResNet18, once per unique image.
 
-* ``resnet18(weights=ResNet18_Weights.IMAGENET1K_V1)``, ``fc = Identity``, ``requires_grad_(False)``,
-  ``eval()`` and ``torch.no_grad()``: the encoder is never trained.
-* Preprocessing is the weights' own ``transforms()`` (resize 256, centre-crop 224, ImageNet norm).
-* Images = union of non-excluded rows over all task manifests, so both tasks share one cache.
-* ``image.pretrained: false`` (smoke tests only) uses a seeded random init and no download.
+The brief fixes the encoder: IMAGENET1K_V1 weights, eval mode, no gradients, and the weights' own
+preprocessing (resize 256, centre crop 224, ImageNet normalisation). We replace `fc` with an identity
+to get the pooled 512-d vector. Every non-excluded image from both tasks goes into one shared cache.
+`image.pretrained: false` is only for the smoke tests, so they don't need to download weights.
 """
 from __future__ import annotations
 

@@ -1,10 +1,8 @@
-"""Training-only vocabulary.
+"""Vocabulary built from training tweets only.
 
-* ``<pad>`` = 0, ``<unk>`` = 1, then tokens with count >= ``min_freq`` ordered by (-frequency, token),
-  optionally capped at ``max_size`` (specials excluded from the cap).
-* ``encode`` truncates to the first ``max_len`` tokens; an empty token list encodes to ``[<unk>]`` so
-  every sequence has length >= 1 (packed BiLSTM sequences require it).
-* ``encode_batch`` right-pads to the longest sequence in the batch (at least ``min_len``).
+Index 0 is <pad> and 1 is <unk>; the rest are tokens seen at least `min_freq` times, most frequent
+first (ties broken alphabetically so the order is stable). Tweets are cut to `max_len` tokens. An empty
+tweet encodes as a single <unk> because packed BiLSTM sequences can't have length 0.
 """
 from __future__ import annotations
 

@@ -1,10 +1,9 @@
 """Environmental impact of model development (coursework Description 2).
 
-Builds a per-run experiment log, energy (kWh) and operational emissions (kgCO2e) by workflow stage and
-model, performance-aware indicators, 10x / 100x scaling scenarios, Matplotlib figures and the report
-section. Inputs are only committed files (results/runs.csv, results/partC/runs.csv,
-results/compute_log.json) plus configs/environment.yaml, which holds every assumption and the
-development runs reconstructed from the session transcripts.
+Builds the per-run experiment log, energy (kWh) and emissions (kgCO2e) by stage and by model,
+performance-aware indicators, 10x and 100x scaling scenarios, figures and the report section. It only
+reads committed files (the runs.csv files and compute_log.json) plus configs/environment.yaml. That
+config holds every assumption and the development runs we reconstructed from timestamped session logs.
 
     python -m crisismmd environment
 """
@@ -37,16 +36,17 @@ STAGES = {  # key -> label, in report order (guidance §4.2 and Table 1)
 OUTSIDE = {"download": "Dataset download (outside the boundary, shown for transparency)"}
 
 
-# ----------------------------------------------------------------------------- energy model
+# Energy model
 def _pick(v, scen):
     return v[scen] if isinstance(v, dict) else v
 
 
 def component_energy(c: dict, cfg: dict, scen: str = "central", only: str | None = None) -> dict:
-    """kWh (and its parts) for one component under one scenario.
+    """Energy in kWh (with its CPU/GPU/RAM parts) for one component under one scenario.
 
-    ``only`` names a single assumption to move to ``scen`` while every other stays central
-    (used for the sensitivity analysis)."""
+    For the sensitivity analysis, `only` moves just that one assumption to `scen` and keeps the rest
+    at their central values.
+    """
     def val(name, v):
         return _pick(v, scen if (only is None or only == name) else "central")
 
@@ -74,7 +74,7 @@ def component_energy(c: dict, cfg: dict, scen: str = "central", only: str | None
             "ram_kwh": ram_wh / 1000.0, "pue_kwh": kwh - (cpu_wh + gpu_wh + ram_wh) / 1000.0, "intensity": it}
 
 
-# ----------------------------------------------------------------------------- components and runs
+# Components and runs
 def _t(hms: str) -> datetime:
     return datetime.fromisoformat(f"{DAY}T{hms}")
 
@@ -84,8 +84,11 @@ def _variant_of(job: dict) -> str:
 
 
 def build(cfg: dict):
-    """Return (components, runs) DataFrames. A run is one logical experiment (a row in the log); a
-    component is a timed slice of one container attributed to one workflow stage."""
+    """Return the components and runs tables.
+
+    A run is one experiment (one row of the log). A component is a timed slice of one container,
+    assigned to a single workflow stage, so stage totals and run totals add up to the same energy.
+    """
     root = PROJECT_ROOT
     ab = read_table(root / cfg["inputs"]["runs_ab"])
     cc = read_table(root / cfg["inputs"]["runs_c"])
@@ -96,7 +99,7 @@ def build(cfg: dict):
         comps.append(dict(run_id=run_id, stage=stage, seconds=float(seconds), profile=profile,
                           activity=activity, start=start, **kw))
 
-    # ---- development runs (reconstructed)
+    # Development runs (reconstructed)
     for d in cfg["development_runs"]:
         profs = d["profile"] if isinstance(d["profile"], list) else [d["profile"]]
         stage = d.get("stage", "development")
@@ -117,7 +120,7 @@ def build(cfg: dict):
             cache_used="n/a", rerun_reason=d.get("rerun", d.get("note", "")), start_utc=d["start"],
             where=prof["where"]))
 
-    # ---- final pipeline: setup, extract, jobs, finalize, orchestrator
+    # Final pipeline: setup, extract, jobs, finalize, orchestrator
     fr = cfg["final_run"]
     t0 = _t(fr["start"])
     setup_wall, extract_wall, train_wall = cl["setup_wall_s"], cl["extract_wall_s"], cl["training_wall_s"]
@@ -248,7 +251,7 @@ def add_energy(C: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return C
 
 
-# ----------------------------------------------------------------------------- summaries
+# Summaries
 def run_log(C: pd.DataFrame, R: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     agg = C.groupby("run_id")[[f"{m}_{s}" for m in ("kwh", "kg") for s in SCEN]].sum()
     inten = C.groupby("run_id")["intensity"].first()
@@ -295,9 +298,13 @@ def stage_table(C: pd.DataFrame, L: pd.DataFrame) -> pd.DataFrame:
 
 
 def model_table(C: pd.DataFrame, L: pd.DataFrame, cfg: dict) -> pd.DataFrame:
-    """One row per model (3 seeds). ``energy_kwh`` = its three final runs (training + their share of the
-    job's start-up and test pass). ``full_*`` adds the share of the one-off feature extraction (for models
-    that read image features) and, for Part C modality dropout, the rate-tuning runs that chose p."""
+    """One row per model, summed over its three seeds.
+
+    `energy_kwh` covers the final runs and their share of job start-up and the test pass. The `full_*`
+    columns also add a share of feature extraction (for models that use images) and, for Part C
+    modality dropout, the tuning runs that chose p. Without that, text-only models would look worse
+    value than they really are.
+    """
     learned = L[L["part"].isin(["A", "B", "C"]) & (L["model"] != "-")].copy()   # skips smoke tests
     learned["family"] = learned["model"].str.replace(r"_p\d+$", "", regex=True)
     learned["uses_img"] = ~learned["model"].str.startswith(("text_", "majority"))
@@ -410,7 +417,7 @@ def sensitivity(C: pd.DataFrame, cfg: dict) -> pd.DataFrame:
     return pd.DataFrame(rows)
 
 
-# ----------------------------------------------------------------------------- entry point
+# Entry point
 def load_env_cfg() -> dict:
     return yaml.safe_load((CONFIG_DIR / "environment.yaml").read_text())
 

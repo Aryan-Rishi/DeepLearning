@@ -1,17 +1,12 @@
-"""Read the official agreed-label TSVs, apply ONE shared exclusion set, write manifests + a data report.
+"""Read the official agreed-label TSVs and write one manifest per task.
 
-For every row the FIRST matching exclusion reason is recorded:
-  exclusion_file  : image_id or image path listed in ``paths.exclusion_file`` (.txt or .csv)
-  missing_image   : file does not exist under ``paths.image_root``
-  invalid_image   : PIL cannot decode it as RGB            (only with data.check_images = decode)
-  missing_feature : a feature cache exists but has no entry for this image_id
-                    (only with data.exclude_missing_features and an id-keyed cache)
-Image checks are cached per image path, so an image shared by both tasks gets the same verdict.
+The brief asks for missing or invalid images to be excluded the same way for every model, so there
+is a single exclusion pass shared by both tasks. Each row gets the first reason that applies:
+`exclusion_file` (listed by the teaching team), `missing_image`, `invalid_image` (PIL cannot decode
+it) or `missing_feature` (absent from an existing feature cache). An image used by both tasks is only
+checked once, so it gets the same verdict in each.
 
-Outputs (in ``paths.processed_dir``):
-  {task}_manifest.csv     every TSV row + split, row_idx, excluded, exclude_reason (IDs as strings)
-  exclusions_applied.txt  image_id <TAB> reason, one line per excluded image
-  data_report.json        expected / loaded / excluded / final counts per task and split
+Writes `{task}_manifest.csv`, `exclusions_applied.txt` and `data_report.json` to `paths.processed_dir`.
 """
 from __future__ import annotations
 
@@ -30,7 +25,6 @@ REQUIRED_COLS = ["event_name", "tweet_id", "image_id", "tweet_text", "image", "l
 _QUOTING = {"none": csv.QUOTE_NONE, "minimal": csv.QUOTE_MINIMAL}
 
 
-# ----------------------------------------------------------------------------- paths
 def data_task(cfg: dict) -> str:
     """Name of the task whose manifest a config reads (Part C reuses Part A's manifest)."""
     return cfg["task"].get("data_task") or cfg["task"]["name"]
@@ -46,14 +40,16 @@ def tsv_path(cfg: dict, split: str) -> Path:
 
 
 def resolve_image_path(image_root: str | Path, rel: str) -> Path:
-    """``image_root / <TSV image column>`` (the column uses forward slashes)."""
+    """Join the TSV `image` column (always forward slashes) onto the image root."""
     return Path(image_root).joinpath(*str(rel).replace("\\", "/").split("/"))
 
 
-# ----------------------------------------------------------------------------- exclusion inputs
 def load_exclusion_list(path: str | Path | None) -> set[str]:
-    """Teaching-team exclusions: .txt (one image_id or path per line, # comments) or .csv
-    (an ``image_id`` and/or ``image`` column). Returns the set of listed ids/paths."""
+    """Load the teaching team's exclusion list.
+
+    Accepts a .txt file (one image_id or path per line, `#` comments allowed) or a .csv with an
+    `image_id` and/or `image` column.
+    """
     if not path:
         return set()
     p = Path(path)
@@ -103,7 +99,6 @@ def _cached_feature_ids(cfg: dict) -> set[str] | None:
     return set(ids)
 
 
-# ----------------------------------------------------------------------------- per task
 def read_split(cfg: dict, split: str) -> pd.DataFrame:
     p = tsv_path(cfg, split)
     if not p.exists():
@@ -130,7 +125,7 @@ def prepare_task(cfg: dict, excl_list: set[str], image_verdicts: dict[str, str |
     if bad:
         raise ValueError(f"{task}: labels {bad} are not in task.classes {classes}")
 
-    # Image checks (cached across tasks; threaded because decoding is I/O + C code)
+    # Decoding is mostly file I/O and C code, so threads give a real speed-up here.
     unchecked = sorted({p for p in m["image"] if p not in image_verdicts})
     root = cfg["paths"]["image_root"]
     if unchecked:
@@ -183,7 +178,7 @@ def _log_report(task: str, report: dict) -> None:
 
 
 def run_prepare(cfgs: list[dict]) -> dict:
-    """Prepare every task config; returns {task: report}. Exclusions are shared across tasks."""
+    """Prepare every task with one shared exclusion pass and return the per-task reports."""
     if not cfgs:
         return {}
     cfg0 = cfgs[0]
@@ -201,7 +196,7 @@ def run_prepare(cfgs: list[dict]) -> dict:
         reports[cfg["task"]["name"]] = rep
         _log_report(cfg["task"]["name"], rep)
 
-    # Merge with reports of tasks prepared earlier (e.g. `prepare --tasks taskA` keeps taskB's entry).
+    # Keep entries for tasks prepared earlier, so `prepare --tasks taskA` doesn't drop taskB's report.
     rp = processed / "data_report.json"
     merged = read_json(rp) if rp.exists() else {}
     merged.update(reports)
