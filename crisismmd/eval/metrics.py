@@ -18,7 +18,7 @@ def encode_labels(labels: Sequence[str], classes: Sequence[str]) -> np.ndarray:
     unknown = sorted(set(labels) - set(index))
     if unknown:
         raise ValueError(f"Unknown labels {unknown}; expected one of {list(classes)}")
-    return np.array([index[l] for l in labels], dtype=np.int64)
+    return np.array([index[lab] for lab in labels], dtype=np.int64)
 
 
 def _labels(n_classes: int) -> list[int]:
@@ -80,7 +80,3 @@ def fmt_mean_std(mean: float, std: float, digits: int = 4, scale: float = 1.0) -
     if np.isnan(mean):
         return "n/a"
     return f"{mean * scale:.{digits}f} ± {std * scale:.{digits}f}"
-
-
-def frac_str(correct: int, support: int) -> str:
-    return f"{int(correct)}/{int(support)}"

@@ -14,14 +14,13 @@ import json
 import logging
 import math
 from datetime import datetime, timedelta
-from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import yaml
 
 from crisismmd.config import CONFIG_DIR, PROJECT_ROOT
-from crisismmd.io_utils import df_to_markdown, read_table, write_csv, write_json, write_text
+from crisismmd.io_utils import read_table, write_csv, write_json
 
 log = logging.getLogger("crisismmd")
 SCEN = ("central", "low", "high")

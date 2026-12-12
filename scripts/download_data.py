@@ -32,7 +32,6 @@ import json
 import shutil
 import sys
 import tarfile
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 import urllib.error

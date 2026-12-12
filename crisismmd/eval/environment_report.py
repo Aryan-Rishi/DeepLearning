@@ -4,7 +4,6 @@ Called by crisismmd.eval.environment.run_environment(); not meant to be run on i
 """
 from __future__ import annotations
 
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib
@@ -16,7 +15,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
-from crisismmd.eval.environment import OUTSIDE, STAGES  # noqa: E402
+from crisismmd.eval.environment import STAGES  # noqa: E402
 from crisismmd.eval.figures import INK, INK_2, MUTED, MODEL_COLOR, SERIES, _save, _style  # noqa: E402
 from crisismmd.io_utils import df_to_markdown, write_text  # noqa: E402
 

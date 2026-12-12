@@ -6,7 +6,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from crisismmd.eval.figures import INK_2, MUTED, SERIES, _save, _style, plt
+from crisismmd.eval.figures import MUTED, SERIES, _save, _style, plt
 
 C1_COLOR = {"c1_concat": MUTED, "c1_concat_md": SERIES[0], "c1_gated": SERIES[3], "c1_gated_md": SERIES[2]}
 C1_LABEL = {"c1_concat": "concat (baseline)", "c1_concat_md": "concat + modality dropout",

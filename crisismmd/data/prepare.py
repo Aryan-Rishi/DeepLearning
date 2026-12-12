@@ -131,13 +131,14 @@ def prepare_task(cfg: dict, excl_list: set[str], image_verdicts: dict[str, str |
         raise ValueError(f"{task}: labels {bad} are not in task.classes {classes}")
 
     # Image checks (cached across tasks; threaded because decoding is I/O + C code)
-    todo = sorted({p for p in m["image"] if p not in image_verdicts})
+    unchecked = sorted({p for p in m["image"] if p not in image_verdicts})
     root = cfg["paths"]["image_root"]
-    if todo:
+    if unchecked:
         workers = int(cfg["data"].get("check_workers", 8))
-        log.info("%s: checking %d images (mode=%s, %d threads)", task, len(todo), mode, workers)
+        log.info("%s: checking %d images (mode=%s, %d threads)", task, len(unchecked), mode, workers)
         with ThreadPoolExecutor(max_workers=max(1, workers)) as ex:
-            for rel, verdict in zip(todo, ex.map(lambda r: _check_image(resolve_image_path(root, r), mode), todo)):
+            verdicts = ex.map(lambda r: _check_image(resolve_image_path(root, r), mode), unchecked)
+            for rel, verdict in zip(unchecked, verdicts):
                 image_verdicts[rel] = verdict
 
     reasons = []
