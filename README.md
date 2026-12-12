@@ -6,9 +6,6 @@ This is a reproducible PyTorch pipeline for the CrisisMMD v2.0 coursework.
 - **Part B**: five humanitarian classes.
 - **Part C (option C1)**: fusion under missing modalities (25%/50% missing images or text), see §12.
 
-> **Coding agents / new teammates:** read [`AGENTS.md`](AGENTS.md) first. It lists the evaluation rules the
-> code enforces, the commands, the data quirks and what is still left to do.
-
 **Contents:** 1 Environment · 2 Data · 3 Image features · 4 Running · 5 Configuration · 6 Experiment matrix ·
 7 Evaluation rules · 8 Outputs · 9 Reproducibility and hardware · 10 Smoke tests · 11 Layout ·
 12 Part C (C1) · 13 Running on Modal · 14 Results
@@ -366,7 +363,6 @@ configs/                    all YAML configs (tasks/taskC.yaml + experiments/tas
 scripts/download_data.py    data download with verified fallbacks
 modal_app.py                cloud run on Modal (detached; T4 GPUs)
 tests/                      synthetic data generator + smoke tests (Parts A/B and Part C)
-AGENTS.md / CLAUDE.md       instructions for coding agents
 ```
 
 Citations and licences are in `CITATIONS_AND_LICENSES.md`.
