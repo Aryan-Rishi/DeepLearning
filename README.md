@@ -487,4 +487,4 @@ Headline: 0.019 kWh (bound 0.008–0.044) and 6.9 gCO2e for 67 runs. Feature ext
 **Before submitting**
 1. Add any further debug, failed or repeated run to `development_runs:` in `configs/environment.yaml`. Hiding failed runs is explicitly penalised.
 2. Check the carbon-intensity assumption (the Modal region was not recorded; the central value is the US annual average) and the laptop entry.
-3. Re-run `python -m crisismmd environment`, then copy `results/environment/figures/fig*.png` into `report/figures/` as `env_fig*.png` and update the numbers in the report section.
+3. Re-run `python -m crisismmd environment` and update the numbers in the report section from `results/environment/`.
