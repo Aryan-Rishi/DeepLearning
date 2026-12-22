@@ -60,43 +60,69 @@ def _forward(model, batch, device):
 
 
 @torch.no_grad()
-def predict(model, sd: SplitData, cfg: dict, device, criterion=None) -> tuple[np.ndarray, float, float]:
+def predict(
+    model,
+    split_data: SplitData,
+    cfg: dict,
+    device,
+    criterion=None,
+) -> tuple[np.ndarray, float, float]:
     """Return class probabilities, the mean training-criterion loss and the mean unweighted CE."""
     model.eval()
-    probs, num, den, ce_sum = [], 0.0, 0.0, 0.0
-    weight = getattr(criterion, "weight", None) if criterion is not None else None
-    for b in iter_batches(sd, cfg["training"]["eval_batch_size"], cfg["training"]["min_batch_len"]):
-        logits = _forward(model, b, device)
-        y = b["y"].to(device)
-        per_ex = F.cross_entropy(logits, y, reduction="none")
+    probabilities = []
+    weighted_loss_sum = 0.0
+    weight_sum = 0.0
+    cross_entropy_sum = 0.0
+    class_weights = getattr(criterion, "weight", None) if criterion is not None else None
+
+    for batch in iter_batches(
+        split_data,
+        cfg["training"]["eval_batch_size"],
+        cfg["training"]["min_batch_len"],
+    ):
+        logits = _forward(model, batch, device)
+        labels = batch["y"].to(device)
+        per_example_loss = F.cross_entropy(logits, labels, reduction="none")
         # Accumulate sum(w_y * loss) / sum(w_y) so the dev loss matches what weighted CE optimises
         # (w = 1 for plain CE). Averaging per-batch means would weight batches unevenly.
-        w = weight[y] if weight is not None else torch.ones_like(per_ex)
-        num += float((per_ex * w).sum())
-        den += float(w.sum())
-        ce_sum += float(per_ex.sum())
-        probs.append(torch.softmax(logits, dim=1).cpu().numpy())
-    n = max(len(sd), 1)
-    return np.concatenate(probs).astype(np.float64), num / max(den, 1e-12), ce_sum / n
+        sample_weights = (
+            class_weights[labels]
+            if class_weights is not None
+            else torch.ones_like(per_example_loss)
+        )
+        weighted_loss_sum += float((per_example_loss * sample_weights).sum())
+        weight_sum += float(sample_weights.sum())
+        cross_entropy_sum += float(per_example_loss.sum())
+        probabilities.append(torch.softmax(logits, dim=1).cpu().numpy())
+
+    sample_count = max(len(split_data), 1)
+    mean_weighted_loss = weighted_loss_sum / max(weight_sum, 1e-12)
+    mean_cross_entropy = cross_entropy_sum / sample_count
+    return np.concatenate(probabilities).astype(np.float64), mean_weighted_loss, mean_cross_entropy
 
 
-def predictions_frame(sd: SplitData, probs: np.ndarray, classes: list[str]) -> pd.DataFrame:
-    pred = probs.argmax(axis=1)
-    gold = sd.y.numpy()
-    df = pd.DataFrame({
-        "split": sd.name,
-        "row_idx": sd.frame["row_idx"].astype(int).to_numpy(),
-        "tweet_id": sd.frame["tweet_id"].astype(str).to_numpy(),
-        "image_id": sd.frame["image_id"].astype(str).to_numpy(),
-        "gold": [classes[i] for i in gold],
-        "gold_idx": gold,
-        "pred": [classes[i] for i in pred],
-        "pred_idx": pred,
-        "correct": pred == gold,
+def predictions_frame(
+    split_data: SplitData,
+    probabilities: np.ndarray,
+    classes: list[str],
+) -> pd.DataFrame:
+    predicted_labels = probabilities.argmax(axis=1)
+    gold_labels = split_data.y.numpy()
+    predictions = pd.DataFrame({
+        "split": split_data.name,
+        "row_idx": split_data.frame["row_idx"].astype(int).to_numpy(),
+        "tweet_id": split_data.frame["tweet_id"].astype(str).to_numpy(),
+        "image_id": split_data.frame["image_id"].astype(str).to_numpy(),
+        "gold": [classes[index] for index in gold_labels],
+        "gold_idx": gold_labels,
+        "pred": [classes[index] for index in predicted_labels],
+        "pred_idx": predicted_labels,
+        "correct": predicted_labels == gold_labels,
     })
-    for j, c in enumerate(classes):
-        df[f"prob_{c}"] = probs[:, j]
-    return df
+    for class_index, class_name in enumerate(classes):
+        predictions[f"prob_{class_name}"] = probabilities[:, class_index]
+
+    return predictions
 
 
 def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
@@ -109,8 +135,10 @@ def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
     if data is None:
         data = TaskData(cfg, load_image=bool(cfg["experiment"]["use_image"]))
     classes = data.classes
-    train, dev, test = data.splits["train"], data.splits["dev"], data.splits["test"]
-    if cfg["experiment"]["use_image"] and train.image is None:
+    train_data = data.splits["train"]
+    dev_data = data.splits["dev"]
+    test_data = data.splits["test"]
+    if cfg["experiment"]["use_image"] and train_data.image is None:
         raise ValueError("Model needs image features but TaskData was built without them")
 
     seed_everything(seed, cfg.get("deterministic", True))
@@ -124,42 +152,75 @@ def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
     out_dir = run_dir(cfg, model_name, seed)
     out_dir.mkdir(parents=True, exist_ok=True)
     log.info("[%s/%s seed %d] params=%d device=%s train=%d dev=%d test=%d", task, model_name, seed,
-             count_trainable(model), device, len(train), len(dev), len(test))
+             count_trainable(model), device, len(train_data), len(dev_data), len(test_data))
 
-    best_f1, best_state, best_epoch, bad = -1.0, None, 0, 0
+    best_f1, best_state, best_epoch, epochs_without_improvement = -1.0, None, 0, 0
     curve, eval_log = [], []
-    t_start = time.perf_counter()
+    training_started_at = time.perf_counter()
+
     for epoch in range(1, tcfg["max_epochs"] + 1):
-        t_ep = time.perf_counter()
+        epoch_started_at = time.perf_counter()
         model.train()
-        loss_sum, n_seen = 0.0, 0
-        for b in iter_batches(train, tcfg["batch_size"], tcfg["min_batch_len"], shuffle=True, generator=gen):
-            logits = _forward(model, b, device)
-            loss = criterion(logits, b["y"].to(device))
+        loss_sum = 0.0
+        examples_seen = 0
+
+        for batch in iter_batches(
+            train_data,
+            tcfg["batch_size"],
+            tcfg["min_batch_len"],
+            shuffle=True,
+            generator=gen,
+        ):
+            logits = _forward(model, batch, device)
+            loss = criterion(logits, batch["y"].to(device))
             opt.zero_grad(set_to_none=True)
             loss.backward()
             if tcfg.get("grad_clip"):
                 torch.nn.utils.clip_grad_norm_(model.parameters(), tcfg["grad_clip"])
             opt.step()
-            loss_sum += loss.item() * len(b["y"])
-            n_seen += len(b["y"])
-        probs, val_loss, val_ce = predict(model, dev, cfg, device, criterion)
+            loss_sum += loss.item() * len(batch["y"])
+            examples_seen += len(batch["y"])
+
+        probabilities, val_loss, val_ce = predict(model, dev_data, cfg, device, criterion)
         eval_log.append(["dev", epoch])
-        m = compute_all(dev.y.numpy(), probs.argmax(1), classes)
-        improved = m["macro_f1"] > best_f1 + tcfg["min_delta"]
+        metrics = compute_all(dev_data.y.numpy(), probabilities.argmax(1), classes)
+        improved = metrics["macro_f1"] > best_f1 + tcfg["min_delta"]
+
         if improved:
-            best_f1, best_epoch, bad = m["macro_f1"], epoch, 0
-            best_state = {k: v.detach().clone() for k, v in model.state_dict().items()}
+            best_f1 = metrics["macro_f1"]
+            best_epoch = epoch
+            epochs_without_improvement = 0
+            best_state = {
+                name: value.detach().clone()
+                for name, value in model.state_dict().items()
+            }
         else:
-            bad += 1
-        curve.append({"epoch": epoch, "train_loss": loss_sum / n_seen, "val_loss": val_loss, "val_ce": val_ce,
-                      "val_macro_f1": m["macro_f1"], "val_accuracy": m["accuracy"],
-                      "epoch_time_s": time.perf_counter() - t_ep, "is_best": False})
-        log.info("  epoch %2d train_loss %.4f val_loss %.4f val_macroF1 %.4f%s", epoch, loss_sum / n_seen,
-                 val_loss, m["macro_f1"], " *" if improved else "")
-        if bad >= tcfg["patience"]:
+            epochs_without_improvement += 1
+
+        curve.append({
+            "epoch": epoch,
+            "train_loss": loss_sum / examples_seen,
+            "val_loss": val_loss,
+            "val_ce": val_ce,
+            "val_macro_f1": metrics["macro_f1"],
+            "val_accuracy": metrics["accuracy"],
+            "epoch_time_s": time.perf_counter() - epoch_started_at,
+            "is_best": False,
+        })
+        log.info(
+            "  epoch %2d train_loss %.4f val_loss %.4f val_macroF1 %.4f%s",
+            epoch,
+            loss_sum / examples_seen,
+            val_loss,
+            metrics["macro_f1"],
+            " *" if improved else "",
+        )
+
+        if epochs_without_improvement >= tcfg["patience"]:
             break
-    train_time = time.perf_counter() - t_start
+
+    train_time = time.perf_counter() - training_started_at
+
     for row in curve:
         row["is_best"] = row["epoch"] == best_epoch
 
@@ -179,17 +240,20 @@ def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
     data.vocab.save(out_dir / "vocab.json")
     save_config(cfg, out_dir / "config.yaml")
 
-    dev_probs, _, _ = predict(model, dev, cfg, device, criterion)
+    dev_probs, _, _ = predict(model, dev_data, cfg, device, criterion)
     eval_log.append(["dev", "final"])
-    test_probs, _, _ = predict(model, test, cfg, device, criterion)
+    test_probs, _, _ = predict(model, test_data, cfg, device, criterion)
     eval_log.append(["test", "final"])
     pos = cfg["task"].get("positive_class")
-    val_m = compute_all(dev.y.numpy(), dev_probs.argmax(1), classes, pos)
-    test_m = compute_all(test.y.numpy(), test_probs.argmax(1), classes, pos)
+    val_m = compute_all(dev_data.y.numpy(), dev_probs.argmax(1), classes, pos)
+    test_m = compute_all(test_data.y.numpy(), test_probs.argmax(1), classes, pos)
     if abs(val_m["macro_f1"] - best_f1) > 1e-9:
         log.warning("Final dev macro-F1 %.6f differs from best epoch %.6f", val_m["macro_f1"], best_f1)
 
-    preds = pd.concat([predictions_frame(dev, dev_probs, classes), predictions_frame(test, test_probs, classes)])
+    preds = pd.concat([
+        predictions_frame(dev_data, dev_probs, classes),
+        predictions_frame(test_data, test_probs, classes),
+    ])
     write_csv(preds, predictions_path(cfg, model_name, seed))
     curve_df = pd.DataFrame(curve)
     write_csv(curve_df, curve_path(cfg, model_name, seed, "csv"))
@@ -221,7 +285,9 @@ def train_one_run(cfg: dict, seed: int, data: TaskData | None = None) -> dict:
         "run_dir": str(out_dir),
         "predictions_file": str(predictions_path(cfg, model_name, seed)),
     }
+
     write_json(record, out_dir / "run.json")
     log.info("[%s/%s seed %d] best epoch %d val macroF1 %.4f | %.1fs", task, model_name, seed, best_epoch,
              best_f1, train_time)
+
     return record

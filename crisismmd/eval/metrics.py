@@ -43,37 +43,65 @@ def confusion(y_true, y_pred, n_classes: int) -> np.ndarray:
 
 
 def per_class(y_true, y_pred, classes: Sequence[str]) -> pd.DataFrame:
-    C = len(classes)
-    p, r, f, s = precision_recall_fscore_support(y_true, y_pred, labels=_labels(C), zero_division=0)
-    cm = confusion(y_true, y_pred, C)
-    return pd.DataFrame({"class": list(classes), "precision": p, "recall": r, "f1": f,
-                         "support": s.astype(int), "n_correct": np.diag(cm).astype(int)})
+    class_count = len(classes)
+    precision, recall, f1, support = precision_recall_fscore_support(
+        y_true,
+        y_pred,
+        labels=_labels(class_count),
+        zero_division=0,
+    )
+    confusion_counts = confusion(y_true, y_pred, class_count)
+
+    return pd.DataFrame({
+        "class": list(classes),
+        "precision": precision,
+        "recall": recall,
+        "f1": f1,
+        "support": support.astype(int),
+        "n_correct": np.diag(confusion_counts).astype(int),
+    })
 
 
 def compute_all(y_true, y_pred, classes: Sequence[str], positive_class: str | None = None) -> dict:
-    C = len(classes)
-    out = {"macro_f1": macro_f1(y_true, y_pred, C), "weighted_f1": weighted_f1(y_true, y_pred, C),
-           "accuracy": accuracy(y_true, y_pred)}
-    pc = per_class(y_true, y_pred, classes)
-    for _, row in pc.iterrows():
-        c = row["class"]
-        out[f"precision_{c}"] = float(row["precision"])
-        out[f"recall_{c}"] = float(row["recall"])
-        out[f"f1_{c}"] = float(row["f1"])
-        out[f"support_{c}"] = int(row["support"])
-        out[f"correct_{c}"] = int(row["n_correct"])
+    class_count = len(classes)
+    metrics = {
+        "macro_f1": macro_f1(y_true, y_pred, class_count),
+        "weighted_f1": weighted_f1(y_true, y_pred, class_count),
+        "accuracy": accuracy(y_true, y_pred),
+    }
+
+    class_metrics = per_class(y_true, y_pred, classes)
+    for _, class_row in class_metrics.iterrows():
+        class_name = class_row["class"]
+        metrics[f"precision_{class_name}"] = float(class_row["precision"])
+        metrics[f"recall_{class_name}"] = float(class_row["recall"])
+        metrics[f"f1_{class_name}"] = float(class_row["f1"])
+        metrics[f"support_{class_name}"] = int(class_row["support"])
+        metrics[f"correct_{class_name}"] = int(class_row["n_correct"])
+
     if positive_class:
-        out["pos_precision"] = out[f"precision_{positive_class}"]
-        out["pos_recall"] = out[f"recall_{positive_class}"]
-    return out
+        metrics["pos_precision"] = metrics[f"precision_{positive_class}"]
+        metrics["pos_recall"] = metrics[f"recall_{positive_class}"]
+
+    return metrics
 
 
 def mean_std(values) -> tuple[float, float]:
-    v = np.asarray([x for x in values if x is not None and not (isinstance(x, float) and np.isnan(x))],
-                   dtype=float)
-    if len(v) == 0:
+    finite_values = np.asarray(
+        [
+            value
+            for value in values
+            if value is not None and not (isinstance(value, float) and np.isnan(value))
+        ],
+        dtype=float,
+    )
+
+    if len(finite_values) == 0:
         return float("nan"), float("nan")
-    return float(v.mean()), float(v.std(ddof=1)) if len(v) > 1 else 0.0
+
+    mean = float(finite_values.mean())
+    standard_deviation = float(finite_values.std(ddof=1)) if len(finite_values) > 1 else 0.0
+    return mean, standard_deviation
 
 
 def fmt_mean_std(mean: float, std: float, digits: int = 4, scale: float = 1.0) -> str:

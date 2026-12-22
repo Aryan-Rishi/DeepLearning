@@ -24,16 +24,21 @@ log = logging.getLogger("crisismmd")
 
 
 def main(argv=None) -> int:
-    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--profile", default=None)
-    p.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
-    p.add_argument("--feature-cache", default=None, help="path to an existing/provided feature cache")
-    p.add_argument("--skip-existing", action="store_true", help="reuse finished runs with the same data_hash")
-    p.add_argument("--tasks", nargs="+", default=ALL_TASKS)
-    p.add_argument("--skip-partc", action="store_true", help="run Parts A and B only")
-    a = p.parse_args(argv)
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    parser.add_argument("--profile", default=None)
+    parser.add_argument("--set", action="append", default=[], metavar="KEY=VALUE")
+    parser.add_argument("--feature-cache", default=None, help="path to an existing/provided feature cache")
+    parser.add_argument("--skip-existing", action="store_true", help="reuse finished runs with the same data_hash")
+    parser.add_argument("--tasks", nargs="+", default=ALL_TASKS)
+    parser.add_argument("--skip-partc", action="store_true", help="run Parts A and B only")
+    args = parser.parse_args(argv)
     setup_logging()
-    overrides = list(a.set) + ([f"paths.feature_cache={a.feature_cache}"] if a.feature_cache else [])
+    overrides = list(args.set)
+    if args.feature_cache:
+        overrides.append(f"paths.feature_cache={args.feature_cache}")
 
     from crisismmd.cli import report_partc
     from crisismmd.data.prepare import run_prepare
@@ -45,38 +50,39 @@ def main(argv=None) -> int:
     from crisismmd.partc.train import run_partc
     from crisismmd.training.matrix import run_matrix
 
-    t0 = time.perf_counter()
-    cfgs = task_cfgs(a.tasks, a.profile, overrides)
-    partc = not a.skip_partc
+    started_at = time.perf_counter()
+    task_configs = task_cfgs(args.tasks, args.profile, overrides)
+    include_partc = not args.skip_partc
     log.info("== prepare")
-    run_prepare(list(cfgs.values()))
+    run_prepare(list(task_configs.values()))
     log.info("== extract features")
-    extract_features(list(cfgs.values()))
-    for task in cfgs:
+    extract_features(list(task_configs.values()))
+    for task in task_configs:
         log.info("== run matrix %s", task)
-        run_matrix(task, a.profile, overrides, skip_existing=a.skip_existing)
-    if partc:
+        run_matrix(task, args.profile, overrides, skip_existing=args.skip_existing)
+    if include_partc:
         log.info("== Part C (C1 missing modalities) runs")
-        run_partc(a.profile, overrides, skip_existing=a.skip_existing)
+        run_partc(a.profile, overrides, skip_existing=args.skip_existing)
     log.info("== aggregate + tables")
-    aggregate(cfgs)
-    make_tables(cfgs, CONFIG_DIR / "published_baselines.yaml")
+    aggregate(task_configs)
+    make_tables(task_configs, CONFIG_DIR / "published_baselines.yaml")
     log.info("== figures")
-    make_figures(cfgs)
+    make_figures(task_configs)
     log.info("== error analysis")
-    export_errors(cfgs)
-    missing = check_outputs(cfgs)
-    if partc:
+    export_errors(task_configs)
+    missing_outputs = check_outputs(task_configs)
+    if include_partc:
         log.info("== Part C report")
-        missing += report_partc(a.profile, overrides)
-    if any(o.startswith("paths.results_dir=") for o in overrides) or a.profile:
+        missing_outputs += report_partc(args.profile, overrides)
+    if any(o.startswith("paths.results_dir=") for o in overrides) or args.profile:
         log.info("== environmental impact: skipped (it reads the committed results/, not a profile's output dir)")
     else:
         log.info("== environmental impact (energy / emissions estimates)")
         from crisismmd.eval.environment import run_environment
         run_environment()
-    log.info("Finished in %.1f min", (time.perf_counter() - t0) / 60)
-    return 1 if missing else 0
+    elapsed_minutes = (time.perf_counter() - started_at) / 60
+    log.info("Finished in %.1f min", elapsed_minutes)
+    return 1 if missing_outputs else 0
 
 
 if __name__ == "__main__":
