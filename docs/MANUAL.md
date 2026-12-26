@@ -1,6 +1,6 @@
-# CrisisMMD multimodal classification: Parts A, B and C (C1)
+# Pipeline manual: Parts A, B and C (C1)
 
-This is a reproducible PyTorch pipeline for the CrisisMMD v2.0 coursework.
+The full reference for the CrisisMMD v2.0 pipeline: data, configuration, outputs, evaluation rules and every table of results. For a summary of the project, start with the [README](../README.md). Run every command from the repository root; all paths are relative to it.
 
 - **Part A**: informative vs not_informative.
 - **Part B**: five humanitarian classes.
@@ -8,7 +8,7 @@ This is a reproducible PyTorch pipeline for the CrisisMMD v2.0 coursework.
 
 **Contents:** 1 Environment · 2 Data · 3 Image features · 4 Running · 5 Configuration · 6 Experiment matrix ·
 7 Evaluation rules · 8 Outputs · 9 Reproducibility and hardware · 10 Smoke tests · 11 Layout ·
-12 Part C (C1) · 13 Running on Modal · 14 Results
+12 Part C (C1) · 13 Running on Modal · 14 Results · 15 Environmental impact
 
 The models are text-only (TextCNN / BiLSTM), image-only (an MLP on cached features from a frozen ImageNet ResNet18) and late fusion of both. Each task is trained from scratch with seeds 0, 1 and 2. Selection uses validation macro-F1 only, and the test split is used once, for final evaluation.
 
@@ -27,7 +27,7 @@ uv sync                          # creates .venv/ with Python 3.11 and the locke
 uv sync --group data             # + huggingface_hub (download fallback)
 uv sync --group cloud            # + modal
 uv run python tests/test_smoke.py
-uv run python run_all.py         # prefix any command in this README with `uv run`
+uv run python run_all.py         # prefix any command in this manual with `uv run`
 ```
 
 **With conda/pip.**
@@ -362,11 +362,13 @@ crisismmd/eval/             metrics, aggregation/selection, tables, figures, err
 crisismmd/partc/            Part C (C1): fixed masks, missing-aware fusion models, trainer, report, figures
 configs/                    all YAML configs (tasks/taskC.yaml + experiments/taskC_*.yaml for Part C)
 scripts/download_data.py    data download with verified fallbacks
+scripts/make_readme_figures.py   README figures (media/) from the committed results
+docs/MANUAL.md              this manual
 modal_app.py                cloud run on Modal (detached; T4 GPUs)
 tests/                      synthetic data generator + smoke tests (Parts A/B and Part C)
 ```
 
-Citations and licences are in `CITATIONS_AND_LICENSES.md`.
+Citations and licences are in [`CITATIONS_AND_LICENSES.md`](../CITATIONS_AND_LICENSES.md).
 
 ## 12. Part C (C1): missing modalities
 
@@ -419,9 +421,9 @@ The full tables are in `results/tables/*.md` and `results/partC/*.md`, with figu
 |---|---|---|
 | majority | 0.402 | 67.1% |
 | text_cnn | 0.805 ± 0.007 | 83.4% |
-| text_bilstm | 0.805 ± 0.013 | 83.0% |
+| text_bilstm | 0.804 ± 0.013 | 83.0% |
 | image_mlp | 0.815 ± 0.008 | 84.0% |
-| **fusion_cnn** | **0.872 ± 0.003** | **88.8%** |
+| **fusion_cnn** | **0.872 ± 0.002** | **88.8%** |
 | fusion_bilstm | 0.876 ± 0.010 | 89.0% |
 
 - Fusion adds about +0.06 macro-F1 over either modality.
@@ -432,7 +434,7 @@ The full tables are in `results/tables/*.md` and `results/partC/*.md`, with figu
 | model | macro-F1 | weighted-F1 | accuracy |
 |---|---|---|---|
 | text_cnn | 0.558 ± 0.029 | 0.734 | 73.8% |
-| image_mlp | 0.626 ± 0.031 | 0.769 | 77.2% |
+| image_mlp | 0.625 ± 0.031 | 0.769 | 77.2% |
 | fusion_cnn (CE) | 0.751 ± 0.033 | 0.844 | 84.4% |
 | fusion_cnn_wce (class-weighted CE) | 0.746 ± 0.008 | 0.830 | 82.8% |
 
@@ -470,7 +472,7 @@ The architectures and preprocessing differ (see `results/tables/published_compar
 **Outputs** (`results/environment/`)
 - `environmental_impact.md`: the report section "Environmental Impact of Model Development" (six subsections, about 790 words), plus Table 1 (by stage), Table 2 (by model), Table 3 (10× / 100× scenarios), Table 4 (by model family), Table 5 (controlled pairwise comparisons: does each extra component pay off?) and the guidance §10 checklist.
 - `experiment_log.csv`: one row per run (debug, exploratory, final, failed) with every compulsory field, from the first development run to the final artefacts. `energy_components.csv` splits each run's energy into GPU, CPU, RAM and PUE.
-- `stage_summary.csv`, `family_summary.csv`, `model_summary.csv`, `comparisons.csv`, `scaling_scenarios.csv`, `sensitivity.csv`, `summary.json`, and six Matplotlib figures in `figures/`.
+- `stage_summary.csv`, `family_summary.csv`, `model_summary.csv`, `comparisons.csv`, `scaling_scenarios.csv`, `sensitivity.csv`, `summary.json`, and six Matplotlib figures in `figures/`. The committed folder predates the by-family analysis, so `family_summary.csv`, `comparisons.csv` and `fig6_energy_by_family.png` appear only after you re-run the command.
 
 **Inputs**
 
@@ -483,8 +485,3 @@ The architectures and preprocessing differ (see `results/tables/published_compar
 **Method.** Nothing was metered, so energy is an engineering estimate (guidance §5.2): E = t × (P_cpu·u_cpu + P_gpu·u_gpu + P_ram) × PUE / 1000 and C = E × I. Each assumption has central, low and high values; the low and high totals combine every low or every high at once, so they bound the estimate rather than give a confidence interval.
 
 Headline: 0.019 kWh (bound 0.008–0.044) and 6.9 gCO2e for 67 runs. Feature extraction is the largest stage (31%).
-
-**Before submitting**
-1. Add any further debug, failed or repeated run to `development_runs:` in `configs/environment.yaml`. Hiding failed runs is explicitly penalised.
-2. Check the carbon-intensity assumption (the Modal region was not recorded; the central value is the US annual average) and the laptop entry.
-3. Re-run `python -m crisismmd environment` and update the numbers in the report section from `results/environment/`.

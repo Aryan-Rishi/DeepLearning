@@ -102,7 +102,7 @@ def _cached_feature_ids(cfg: dict) -> set[str] | None:
 def read_split(cfg: dict, split: str) -> pd.DataFrame:
     p = tsv_path(cfg, split)
     if not p.exists():
-        raise FileNotFoundError(f"Missing TSV {p}. See README section 2 (data preparation).")
+        raise FileNotFoundError(f"Missing TSV {p}. See docs/MANUAL.md section 2 (data preparation).")
     quoting = _QUOTING[str(cfg["data"].get("quoting", "none")).lower()]
     df = read_table(p, sep="\t", quoting=quoting)
     missing = [c for c in REQUIRED_COLS if c not in df.columns]
